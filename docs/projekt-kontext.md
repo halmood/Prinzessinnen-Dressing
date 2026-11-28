@@ -1,6 +1,6 @@
 # Projektkontext: Prinzessinnen-Dressing
 
-Stand: 28.11.2026
+Stand: 28.11.2026 (abends)
 
 ## Ziel
 
@@ -16,7 +16,7 @@ Ein 3D-Ankleidespiel, in dem eine Prinzessin frei umgestylt wird: Kleid, Kleider
 | GitHub-Repository | https://github.com/halmood/prinzessinnen-dressing |
 | Phase-1-Analyse (Architektur, Werkzeuge, Lizenzen) | https://claude.ai/artifact/HjHtshTMEwwvnoxDPod8sU |
 | Prototyp 1 (Figur aus Grundformen) | https://claude.ai/artifact/Js8V5sqsJNiqYynAampVUC |
-| Prototyp 2 (MakeHuman-Figur aus Blender) | https://claude.ai/artifact/CdhYmt5pNdauHG34soi7k2 |
+| Prototyp 2 (MakeHuman-Figur, simulierte Kleider, Blender-Orte) | https://claude.ai/artifact/CdhYmt5pNdauHG34soi7k2 |
 
 ## Getroffene Entscheidungen
 
@@ -25,7 +25,11 @@ Ein 3D-Ankleidespiel, in dem eine Prinzessin frei umgestylt wird: Kleid, Kleider
 | Grundfigur | MakeHuman über MPFB2 2.0.18. Die Assets stehen unter CC0. |
 | Skelett | MPFB `game_engine`-Rig. Kleider, Frisuren und Schuhe hängen alle am selben Skelett. |
 | 3D-Werkzeug | Blender 5.3 als Python-Modul (`bpy`), headless, ohne GPU |
-| Kleider | Prozedural im Build-Skript: Mieder aus dem Körperumriss abgeleitet, Röcke als Rotationsflächen mit Faltenwurf, Ärmel als eigene Teile |
+| Kleider | Im Build-Skript: Mieder als glatte Hülle um den Rumpf, Röcke per Blender-Stoffsimulation über einem unsichtbaren Reifrock (Normalen nach außen!), Spitzenkante und Goldstickerei als eigene Netze. 6 Schnitte: Ballkleid, A-Linie, Meerjungfrau, Empire, Tüllkleid, Sommerkleid. Stoffe im Browser: Satin, Brokat (Damast-Textur), Samt |
+| Gesicht | MPFB-Regler für größere Augen, kleinere Nase, weiches Kinn, vollere Lippen; Lippen- und Wangenfarbe werden in die Hauttextur gemalt |
+| Kronen und Schmuck | In Blender gebaut (Krone, Diadem, Blumenkranz, Perlenkette, Herzkette), sitzen elliptisch auf dem Haar bzw. per Raycast auf der Haut, am Kopf- bzw. Brustknochen |
+| Orte | In Blender gebaut, je eine Datei `place_*.json`, werden erst beim Auswählen geladen. Im Browser werden ihre Farben einmal pro Material abgedunkelt |
+| Gespeicherte Outfits | Bis zu 24 Outfits mit Vorschaubild im `localStorage` des Geräts (Reiter „Meine Outfits“) |
 | Frisuren | MakeHuman-Frisuren `long01`, `braid01`, `ponytail01` und `bob02`. Die Textur liegt in Graustufen vor, die Farbe setzt der Browser. |
 | Laufzeit | Three.js 0.170.0 (jsDelivr, Import-Map) mit WebGL2, Bildbeleuchtung über RoomEnvironment und Schatten |
 | KI-3D | Nur für Accessoires vorgesehen. TRELLIS.2 läuft hier mangels GPU nicht. Hunyuan3D ist ausgeschlossen, weil seine Lizenz in der EU nicht gilt. |
@@ -37,10 +41,12 @@ Ein 3D-Ankleidespiel, in dem eine Prinzessin frei umgestylt wird: Kleid, Kleider
 | Pfad | Inhalt |
 |---|---|
 | `prototype-v1/index.html` | Prototyp 1, alles in einer Datei |
-| `prototype-v2/index.html` | Prototyp 2: Oberfläche, Laden des Modells, Pose, Kronen, Schmuck und Orte im Code |
+| `prototype-v2/index.html` | Prototyp 2: Oberfläche, Laden der Modelle, Pose, Materialien, Outfit-Speicher |
 | `prototype-v2/assets/` | Build-Ergebnis: `princess.json`, Haut, Augen, Brauen, Wimpern und Haartexturen |
 | `tools/blender/build_princess.py` | Erzeugt Figur, 4 Frisuren, 4 Kleider und Schuhe und exportiert sie als glTF |
-| `tools/pack_gltf.py` | Bettet den Puffer ein und stellt die Haut auf JPEG um |
+| `tools/pack_gltf.py` | Bettet den Puffer ein und stellt die Haut auf JPEG um (Aufruf mit Name für Orte) |
+| `tools/blender/build_places.py` | Baut die vier Orte |
+| `tools/textures/make_textures.py` | Erzeugt Damast, Spitze, Stickerei |
 | `docs/LICENSES.md` | Herkunft und Lizenz aller Assets |
 
 ## Build-Ablauf
@@ -69,9 +75,7 @@ Danach wird `prototype-v2/index.html` zusammen mit allen Dateien unter `assets/`
 
 ## Offene Punkte (Auswahl für die nächsten Schritte)
 
-1. Gesicht märchenhafter machen: größere Augen, weichere Züge, wärmeres Haut-Shading
-2. Kleider hochwertiger machen: Stoffsimulation, Spitze, Stickerei, Brokatmuster, mehr Schnitte
-3. Kronen, Schmuck und Orte als echte Modelle aus Blender statt aus Code
-4. Ladezeit senken: kleinere Texturen, weniger Geometrie, Kompression (Meshopt ohne fremde Dateien)
-5. PWA mit Offline-Modus und gespeicherten Outfits
-6. Test auf einem echten Android-Gerät mit Rückmeldung zu Leistung und Bedienung
+1. Installierbare App mit Offline-Modus: Artifacts erlauben keine Service Worker. Dafür braucht es ein anderes Hosting, zum Beispiel GitHub Pages (Entscheidung offen).
+2. Ladezeit senken: `princess.json` ist 14,5 MB groß, die Grenze liegt bei 16 MB. Kleider sollten wie die Orte einzeln nachgeladen werden.
+3. Ränder der simulierten Röcke wirken an den Seiten noch ausgefranst. Abhilfe: Saum glätten oder eine Unterteilungsstufe nur für den Saum.
+4. Test auf einem echten Android-Gerät mit Rückmeldung zu Leistung und Bedienung

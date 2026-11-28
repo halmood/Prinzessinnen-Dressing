@@ -2,14 +2,15 @@
 princess.json (glTF mit eingebettetem Puffer) plus Bilder als .png/.jpg."""
 import json, base64, sys, os, shutil
 src, dst = sys.argv[1], sys.argv[2]
+name = sys.argv[3] if len(sys.argv) > 3 else "princess"
 os.makedirs(dst, exist_ok=True)
-j = json.load(open(os.path.join(src, 'princess.gltf')))
+j = json.load(open(os.path.join(src, name + '.gltf')))
 for b in j['buffers']:
     data = open(os.path.join(src, b['uri']), 'rb').read()
     b['uri'] = 'data:application/octet-stream;base64,' + base64.b64encode(data).decode()
-for im in j['images']:
+for im in j.get('images', []):
     if im['uri'] == 'skin.png' and os.path.exists(os.path.join(src, 'skin.jpg')):
         im['uri'] = 'skin.jpg'; im['mimeType'] = 'image/jpeg'
     shutil.copy(os.path.join(src, im['uri']), os.path.join(dst, im['uri']))
-json.dump(j, open(os.path.join(dst, 'princess.json'), 'w'), separators=(',', ':'))
+json.dump(j, open(os.path.join(dst, name + '.json'), 'w'), separators=(',', ':'))
 print({f: os.path.getsize(os.path.join(dst, f)) for f in os.listdir(dst)})

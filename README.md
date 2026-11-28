@@ -9,7 +9,9 @@
 | `prototype-v1/` | Erster Prototyp: Figur und Kleider prozedural aus Grundformen in Three.js |
 | `prototype-v2/` | Zweiter Prototyp: MakeHuman-Figur aus Blender, Kleider und Frisuren am gemeinsamen Skelett |
 | `prototype-v2/assets/` | Build-Ergebnis: `princess.json` (glTF mit eingebettetem Puffer) und Texturen |
-| `tools/blender/build_princess.py` | Erzeugt Figur, 4 Frisuren, 4 Kleider und Schuhe headless mit MPFB2 |
+| `tools/blender/build_princess.py` | Erzeugt Figur (märchenhafte Gesichtsregler, Lippen- und Wangenfarbe), 4 Frisuren, 6 Kleider mit Stoffsimulation, Spitze und Stickerei, Schuhe, 3 Kopfschmuck-Varianten und 2 Ketten |
+| `tools/blender/build_places.py` | Baut die vier Orte (Thronsaal, Schlossgarten, Ballsaal, Balkon bei Nacht) als eigene glTF-Dateien |
+| `tools/textures/make_textures.py` | Erzeugt Damast-, Spitzen- und Stickereimuster |
 | `tools/pack_gltf.py` | Wandelt den glTF-Export in Dateitypen um, die Claude-Artifacts ausliefern |
 | `docs/LICENSES.md` | Herkunft und Lizenz aller Assets |
 
@@ -28,6 +30,20 @@ In der Cloud-Umgebung „Prinzessin 3D“ richtet ein Setup-Skript das alles aut
 
 ```bash
 python3 tools/pack_gltf.py build prototype-v2/assets
+```
+
+Orte und Stoffmuster:
+
+```bash
+/opt/princess-bl/bin/python tools/blender/build_places.py build/places
+```
+
+```bash
+for n in throne garden ball night; do python3 tools/pack_gltf.py build/places prototype-v2/assets place_$n; done
+```
+
+```bash
+python3 tools/textures/make_textures.py prototype-v2/assets
 ```
 
 ## Veröffentlichte Prototypen

@@ -36,7 +36,7 @@ body {
   padding-right: max(16px, env(safe-area-inset-right, 0px));
   pointer-events: none;
 }
-.brand { pointer-events: none; text-shadow: 0 1px 8px rgba(30, 10, 30, .55); }
+.brand { pointer-events: none; text-shadow: 0 1px 3px rgba(30, 10, 30, .8), 0 0 14px rgba(30, 10, 30, .6); }
 .brand h1 {
   margin: 0; font-family: var(--font-display); font-style: italic; font-weight: 600;
   font-size: clamp(20px, 5.4vw, 28px); line-height: 1.05; letter-spacing: .2px; text-wrap: balance;
@@ -83,20 +83,24 @@ body {
 }
 .tab[aria-selected="true"] { background: var(--rose); color: var(--velvet); }
 .options {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px;
+  display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity;
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
   padding-block: 4px 0;
-  max-height: 34vh; overflow-y: auto;
 }
+.options::-webkit-scrollbar { display: none; }
 .opt {
   border: 2px solid transparent; background: var(--velvet-2); color: var(--ink); cursor: pointer;
   border-radius: 14px; padding: 8px 4px 7px; font: inherit; font-size: 12px; font-weight: 700;
-  display: flex; flex-direction: column; align-items: center; gap: 5px; min-height: 84px; min-width: 0;
+  display: flex; flex-direction: column; align-items: center; gap: 5px; min-height: 84px; flex: 0 0 82px; scroll-snap-align: start;
 }
 .opt[aria-checked="true"] { border-color: var(--gold); background: var(--velvet-3); }
 .opt .pic { width: 46px; height: 46px; display: grid; place-items: center; }
 .opt .pic svg { width: 46px; height: 46px; }
+.opt .thumb { width: 54px; height: 72px; border-radius: 8px; object-fit: cover; background: #1a0f1f; }
+.opt.saved { position: relative; flex-basis: 86px; }
+.opt .del { position: absolute; top: 3px; right: 3px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(26, 15, 31, .8); color: var(--ink); font: inherit; font-weight: 800; line-height: 1; cursor: pointer; }
+.empty { color: var(--ink-soft); font-weight: 700; font-size: 13px; padding: 14px 0 18px; line-height: 1.4; }
 .opt .sw { width: 38px; height: 38px; border-radius: 50%; box-shadow: inset 0 -6px 10px rgba(0,0,0,.25), 0 0 0 2px rgba(255,255,255,.18); }
 .opt span.lbl { line-height: 1.15; text-align: center; font-size: 11.5px; hyphens: auto; -webkit-hyphens: auto; overflow-wrap: break-word; max-width: 100%; }
 .loading { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; text-align: center; background: #1a0f1f; z-index: 2; font-weight: 700; }
@@ -116,6 +120,9 @@ body {
         <p>Prototyp 2 · MakeHuman-Figur</p>
       </div>
       <div class="tools">
+        <button class="tool" id="btnSave" type="button" aria-label="Outfit speichern" title="Outfit speichern">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>
+        </button>
         <button class="tool" id="btnRandom" type="button" aria-label="Zufälliges Outfit" title="Zufälliges Outfit">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 5.2L20 9l-4.3 3.8L17 18.5 12 15.6 7 18.5l1.3-5.7L4 9l5.8-.8z"/></svg>
         </button>
@@ -168,14 +175,12 @@ const HAIRCOLORS = [
   { id: 'silver', name: 'Silber', c: '#dfe2ea' }, { id: 'blue', name: 'Eisblau', c: '#8fb6e6' },
 ];
 const DRESSES = [
-  { id: 'ballgown', name: 'Ballkleid', sleeves: 'puff', legs: false, over: true, folds: [14, .07],
-    profile: [[.62,.02],[.61,.1],[.55,.3],[.42,.55],[.27,.78],[.17,.9],[.125,.97]] },
-  { id: 'aline', name: 'A-Linie', sleeves: 'off', legs: false, folds: [10, .04],
-    profile: [[.44,.02],[.41,.2],[.32,.5],[.2,.82],[.125,.97]] },
-  { id: 'mermaid', name: 'Meerjungfrau', sleeves: 'long', legs: false, folds: [16, .05], flareLow: true,
-    profile: [[.46,.02],[.3,.1],[.15,.27],[.125,.42],[.15,.62],[.145,.8],[.125,.97]] },
-  { id: 'summer', name: 'Sommerkleid', sleeves: 'puff', legs: true, folds: [12, .05],
-    profile: [[.34,.47],[.3,.58],[.2,.82],[.125,.97]] },
+  { id: 'ballgown', name: 'Ballkleid', legs: false }, { id: 'aline', name: 'A-Linie', legs: false },
+  { id: 'mermaid', name: 'Meerjungfrau', legs: false }, { id: 'empire', name: 'Empire', legs: true },
+  { id: 'tulle', name: 'Tüllkleid', legs: false }, { id: 'summer', name: 'Sommerkleid', legs: true },
+];
+const FABRICS = [
+  { id: 'satin', name: 'Satin' }, { id: 'brocade', name: 'Brokat' }, { id: 'velvet', name: 'Samt' },
 ];
 const HAIRSTYLES = [
   { id: 'long', name: 'Lange Haare' }, { id: 'braid', name: 'Zopf' },
@@ -195,7 +200,7 @@ const PLACES = [
   { id: 'ball', name: 'Ballsaal', g: ['#c98fb0', '#fff0e0'] },
 ];
 
-const DEFAULT = { dress: 'ballgown', color: 'rose', hair: 'long', hairColor: 'blond', crown: 'crown', jewelry: 'pearls', place: 'throne' };
+const DEFAULT = { dress: 'ballgown', fabric: 'satin', color: 'rose', hair: 'long', hairColor: 'blond', crown: 'crown', jewelry: 'pearls', place: 'throne' };
 const KEY = 'prinzessin-outfit-v2';
 let state = { ...DEFAULT };
 try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) state = { ...DEFAULT, ...s }; } catch (e) {}
@@ -213,7 +218,7 @@ try {
 }
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = .9;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 stage.prepend(renderer.domElement);
@@ -224,7 +229,7 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.enablePan = false;
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
-controls.minDistance = 0.7;
+controls.minDistance = 0.3;
 controls.maxDistance = 6;
 controls.minPolarAngle = 0.35;
 controls.maxPolarAngle = 1.62;
@@ -300,8 +305,21 @@ const M = {
   under: mat('#ffffff', { side: THREE.DoubleSide, roughness: .6, sheen: .8, sheenColor: new THREE.Color('#ffffff'), sheenRoughness: .5 }),
   trim: mat('#e6bc55', { metalness: 1, roughness: .28 }),
   shoe: mat('#ffffff', { roughness: .3, clearcoat: .6 }),
+  lace: new THREE.MeshPhysicalMaterial({ color: '#fffaf4', alphaTest: .5, alphaToCoverage: true, side: THREE.DoubleSide, roughness: .7, sheen: .5 }),
+  emb: new THREE.MeshPhysicalMaterial({ color: '#e6bc55', metalness: 1, roughness: .3, alphaTest: .5, alphaToCoverage: true, side: THREE.DoubleSide }),
+  tulle: new THREE.MeshPhysicalMaterial({ color: '#ffffff', transparent: true, opacity: .45, depthWrite: false, side: THREE.DoubleSide, roughness: .8, sheen: 1, sheenRoughness: .6 }),
   hair: null, brows: null,
 };
+const texLoader = new THREE.TextureLoader();
+function tex(file, repeat) {
+  const t = texLoader.load('assets/' + file);
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  if (repeat) t.repeat.set(repeat, repeat);
+  return t;
+}
+const DAMASK = tex('damask.jpg', 2);
+M.lace.map = tex('lace.png'); M.emb.alphaMap = null; M.emb.map = tex('embroidery.png');
+M.lace.map.wrapT = M.emb.map.wrapS = M.emb.map.wrapT = THREE.ClampToEdgeWrapping;
 
 const loader = new GLTFLoader();
 const loadEl = document.getElementById('loading'), barEl = document.getElementById('bar');
@@ -342,6 +360,8 @@ async function loadPrincess() {
 loadPrincess().then(gltf => {
   const root = gltf.scene;
   root.traverse(o => {
+    if (/^(crown|jewel)_[a-z]+$/.test(o.name)) ACC[o.name] = o;
+    if (o.isMesh && o.material && ACC_MAT[o.material.name]) { o.material = M[ACC_MAT[o.material.name]]; o.castShadow = true; o.frustumCulled = false; return; }
     if (o.isBone) { bones[o.name] = o; restQ[o.name] = o.quaternion.clone(); }
     if (!o.isMesh) return;
     o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
@@ -362,7 +382,8 @@ loadPrincess().then(gltf => {
     } else if (n === 'shoes') {
       o.material = M.shoe;
     } else if (n.startsWith('dress_')) {
-      o.material = src.name === 'dress_trim' ? M.trim : src.name === 'dress_under' ? M.under : M.main;
+      o.material = { dress_trim: M.trim, dress_under: M.under, dress_lace: M.lace, dress_embroidery: M.emb, dress_tulle: M.tulle }[src.name] || M.main;
+      if (src.name === 'dress_tulle' || src.name === 'dress_lace') o.castShadow = false;
     }
   });
   princess.add(root);
@@ -371,7 +392,6 @@ loadPrincess().then(gltf => {
   const box = new THREE.Box3().setFromObject(parts.body);
   headTop = box.max.y;
   headBone = bones.head; chestBone = bones.spine_03;
-  headBone.add(slots.crown); chestBone.add(slots.jewelry);
   poseArms();
   applyAll();
   loadEl.hidden = true;
@@ -416,6 +436,15 @@ function applyDress() {
   M.main.color.set(col.main);
   M.main.sheenColor = new THREE.Color(col.main).lerp(new THREE.Color('#ffffff'), .5);
   M.main.metalness = col.metal || 0;
+  const f = state.fabric;
+  M.main.map = f === 'brocade' ? DAMASK : null;
+  M.main.roughness = f === 'velvet' ? .85 : .48;
+  M.main.sheen = 1; M.main.sheenRoughness = f === 'velvet' ? .75 : .35;
+  M.main.normalScale.set(f === 'satin' ? .18 : .05, f === 'satin' ? .18 : .05);
+  if (f === 'velvet') { M.main.color.multiplyScalar(.82); M.main.sheenColor = new THREE.Color(col.main).lerp(new THREE.Color('#ffffff'), .7); }
+  M.main.needsUpdate = true;
+  M.tulle.color.set(new THREE.Color(col.main).lerp(new THREE.Color('#ffffff'), .35));
+  M.lace.color.set(/^#[de]/.test(col.trim) ? '#fff6e6' : col.trim);
   M.under.color.set(new THREE.Color(col.main).lerp(new THREE.Color('#ffffff'), .45));
   const goldTrim = /^#[de]/.test(col.trim);
   M.trim.color.set(col.trim); M.trim.metalness = goldTrim ? 1 : 0; M.trim.roughness = goldTrim ? .28 : .45;
@@ -434,190 +463,92 @@ function applyHair() {
 }
 function applyAll() { applyDress(); applyHair(); buildCrown(); buildJewelry(); }
 
-/* ---------- Kronen (am Kopfknochen) ---------- */
-function attachToHead(g, y, z, tilt) {
-  // In Weltkoordinaten platzieren, dann an den Kopfknochen hängen
-  scene.add(g);
-  g.position.set(0, y, z); g.rotation.set(tilt, 0, 0);
-  g.updateMatrixWorld(true);
-  slots.crown.attach(g);
-}
+/* ---------- Kronen und Schmuck: in Blender gebaut, hängen am Skelett ---------- */
+const ACC = {};   // crown_* und jewel_* Knoten
+M.gold = mat('#e6bc55', { metalness: 1, roughness: .2, clearcoat: .5 });
+M.gem = mat('#f2a7bf', { roughness: .02, transmission: .35, thickness: .01, ior: 2.2, clearcoat: 1 });
+M.pearl = mat('#fbf6ee', { roughness: .12, clearcoat: 1, iridescence: .6 });
+M.petal = mat('#ffc4d2', { roughness: .5, sheen: 1, sheenColor: new THREE.Color('#ffffff'), side: THREE.DoubleSide });
+M.petal2 = mat('#fffaf0', { roughness: .5, sheen: 1, sheenColor: new THREE.Color('#ffffff'), side: THREE.DoubleSide });
+M.leaf = mat('#5f9a52', { roughness: .6, side: THREE.DoubleSide });
+const ACC_MAT = { acc_gold: 'gold', acc_gem: 'gem', acc_pearl: 'pearl', acc_petal: 'petal', acc_petal2: 'petal2', acc_leaf: 'leaf' };
 function buildCrown() {
-  [...slots.crown.children].forEach(c => { slots.crown.remove(c); disposeTree(c); });
-  if (!headBone || state.crown === 'none') return;
-  const gold = mat('#e6bc55', { metalness: 1, roughness: .2, clearcoat: .6 });
   const gemC = COLORS.find(x => x.id === state.color).main;
-  const gem = mat(gemC, { roughness: .03, transmission: .35, thickness: .01, ior: 2.2, clearcoat: 1, emissive: new THREE.Color(gemC).multiplyScalar(.12) });
-  const pearl = mat('#fbf6ee', { roughness: .15, clearcoat: 1, iridescence: .6 });
-  const g = new THREE.Group();
-  if (state.crown === 'crown') {
-    g.add(mesh(new THREE.CylinderGeometry(.05, .047, .026, 40, 1, true), gold));
-    for (let i = 0; i < 10; i++) {
-      const a = i / 10 * Math.PI * 2;
-      const spike = mesh(new THREE.ConeGeometry(.008, .032 + (i % 2) * .01, 12), gold);
-      spike.position.set(Math.sin(a) * .05, .028 + (i % 2) * .005, Math.cos(a) * .05); g.add(spike);
-      const ball = mesh(new THREE.SphereGeometry(.0045, 10, 8), pearl);
-      ball.position.set(Math.sin(a) * .05, .047 + (i % 2) * .01, Math.cos(a) * .05); g.add(ball);
-      const j = mesh(new THREE.SphereGeometry(.0065, 14, 10), gem);
-      j.position.set(Math.sin(a + .31) * .051, 0, Math.cos(a + .31) * .051); j.scale.z = .55; j.lookAt(0, 0, 0); g.add(j);
-    }
-    attachToHead(g, headTop - .012, -.03, -.22);
-  } else if (state.crown === 'tiara') {
-    const arc = mesh(new THREE.TorusGeometry(.078, .0035, 8, 48, Math.PI), gold);
-    arc.rotation.x = Math.PI / 2; g.add(arc);
-    for (let i = -4; i <= 4; i++) {
-      const a = i / 4 * 1.3, h = .022 - Math.abs(i) * .0035 + (i === 0 ? .012 : 0);
-      const sp = mesh(new THREE.ConeGeometry(.0045, h, 8), gold);
-      sp.position.set(Math.sin(a) * .078, h / 2, Math.cos(a) * .078); g.add(sp);
-      if (i % 2 === 0) { const p = mesh(new THREE.SphereGeometry(.0035, 8, 6), pearl); p.position.set(Math.sin(a) * .078, h + .002, Math.cos(a) * .078); g.add(p); }
-    }
-    const c = mesh(new THREE.OctahedronGeometry(.011), gem);
-    c.position.set(0, .022, .08); c.scale.set(.8, 1.25, .5); g.add(c);
-    attachToHead(g, headTop - .055, -.015, -.45);
-  } else if (state.crown === 'flowers') {
-    const petals = ['#ffd1dc', '#ffffff', '#f6a5c0', '#fff1b8'];
-    const leaf = mat('#5f9a52', { roughness: .6 });
-    for (let i = 0; i < 16; i++) {
-      const a = i / 16 * Math.PI * 2;
-      const f = mesh(new THREE.SphereGeometry(.012, 12, 10), mat(petals[i % 4], { roughness: .5, sheen: 1, sheenColor: new THREE.Color('#ffffff') }));
-      f.position.set(Math.sin(a) * .085, 0, Math.cos(a) * .085); f.scale.set(1, .65, 1); g.add(f);
-      const l = mesh(new THREE.SphereGeometry(.009, 10, 8), leaf);
-      l.scale.set(1.7, .35, .8); l.position.set(Math.sin(a + .2) * .087, -.004, Math.cos(a + .2) * .087); l.rotation.y = a; g.add(l);
-    }
-    attachToHead(g, headTop - .04, -.025, -.3);
-  }
+  M.gem.color.set(gemC); M.gem.emissive = new THREE.Color(gemC).multiplyScalar(.1);
+  for (const [n, o] of Object.entries(ACC)) if (n.startsWith('crown_')) o.visible = n === 'crown_' + state.crown;
 }
-
-/* ---------- Schmuck (am Brustknochen) ---------- */
 function buildJewelry() {
-  [...slots.jewelry.children].forEach(c => { slots.jewelry.remove(c); disposeTree(c); });
-  if (!chestBone || state.jewelry === 'none') return;
-  const neck = bones.neck_01.getWorldPosition(new THREE.Vector3());
-  const g = new THREE.Group();
-  const y0 = neck.y - .02, rx = .052, rz = .048;
-  if (state.jewelry === 'pearls') {
-    const pearl = mat('#fbf6ee', { roughness: .12, clearcoat: 1, iridescence: .6 });
-    for (let i = 0; i < 34; i++) {
-      const a = i / 34 * Math.PI * 2, drop = (Math.cos(a) + 1) / 2;
-      const p = mesh(new THREE.SphereGeometry(.0048, 10, 8), pearl, { shadow: false });
-      p.position.set(Math.sin(a) * (rx + drop * .012), y0 - drop * .055, neck.z + Math.cos(a) * (rz + drop * .03) - .005);
-      g.add(p);
-    }
-  } else if (state.jewelry === 'heart') {
-    const pts = [];
-    for (let i = 0; i <= 48; i++) {
-      const a = i / 48 * Math.PI * 2, drop = (Math.cos(a) + 1) / 2;
-      pts.push(new THREE.Vector3(Math.sin(a) * (rx + drop * .01), y0 - drop * .06, neck.z + Math.cos(a) * (rz + drop * .03) - .005));
-    }
-    g.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 96, .0014, 6, true), mat('#e6bc55', { metalness: 1, roughness: .25 }), { shadow: false }));
-    const heart = new THREE.Shape();
-    heart.moveTo(0, -.01); heart.bezierCurveTo(.014, 0, .009, .01, 0, .0045); heart.bezierCurveTo(-.009, .01, -.014, 0, 0, -.01);
-    const h = mesh(new THREE.ExtrudeGeometry(heart, { depth: .003, bevelEnabled: true, bevelSize: .0012, bevelThickness: .0012, bevelSegments: 2 }), mat('#c8213f', { roughness: .05, clearcoat: 1, transmission: .2 }), { shadow: false });
-    h.position.set(0, y0 - .07, neck.z + rz + .03 - .002); h.rotation.x = -.25;
-    g.add(h);
-  }
-  scene.add(g); g.updateMatrixWorld(true); slots.jewelry.attach(g);
+  for (const [n, o] of Object.entries(ACC)) if (n.startsWith('jewel_')) o.visible = n === 'jewel_' + state.jewelry;
 }
 
 /* ---------- Orte ---------- */
+/* Orte: in Blender gebaut, werden beim ersten Aufruf nachgeladen und dann zwischengespeichert */
+const placeCache = {};
+async function loadPlaceModel(id) {
+  if (!placeCache[id]) placeCache[id] = (async () => {
+    const res = await fetch(`assets/place_${id}.json`);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const glb = toGLB(await res.json());
+    const gltf = await new Promise((ok, fail) => loader.parse(glb, 'assets/', ok, fail));
+    gltf.scene.traverse(o => {
+      if (!o.isMesh) return;
+      o.receiveShadow = true;
+      const big = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3());
+      o.castShadow = big.y > .05 && big.x < 3;
+      const m = o.material;
+      // Kulissen etwas zurücknehmen, damit die Prinzessin im Mittelpunkt bleibt
+      if (m.userData.toned) return;
+      m.userData.toned = true;   // Materialien werden von vielen Teilen geteilt: nur einmal abdunkeln
+      if (!m.emissive || m.emissive.getHex() === 0) m.color.multiplyScalar(id === 'night' ? .45 : .62);
+      if (/gold|iron/.test(m.name)) { m.envMapIntensity = 1.4; }
+      if (/marble|water|crystal/.test(m.name)) { m.roughness = Math.min(m.roughness, .12); }
+    });
+    return gltf.scene;
+  })();
+  return placeCache[id];
+}
+let placeToken = 0;
 function buildPlace() {
-  if (placeGroup) { scene.remove(placeGroup); disposeTree(placeGroup); }
+  const token = ++placeToken;
+  if (placeGroup) { scene.remove(placeGroup); if (placeGroup.userData.extras) disposeTree(placeGroup.userData.extras); }
   animated.length = 0;
   const p = PLACES.find(x => x.id === state.place);
   if (scene.background && scene.background.dispose) scene.background.dispose();
   scene.background = gradientTexture(p.g);
-  const g = new THREE.Group();
-  const floorMat = { throne: '#7d6456', garden: '#6f9e4f', night: '#2b3058', ball: '#e9d6cf' }[p.id];
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(9, 64), mat(floorMat, { roughness: p.id === 'ball' || p.id === 'night' ? .25 : .9, clearcoat: p.id === 'ball' ? .8 : 0 }));
-  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
-  g.add(floor);
-  scene.fog = new THREE.Fog(new THREE.Color(p.g[1]), 6, 16);
+  scene.fog = new THREE.Fog(new THREE.Color(p.g[1]), 9, 24);
   key.intensity = 2.4; hemi.intensity = 1; rim.color.set('#ffc6dc'); hemi.color.set('#fff1e6'); hemi.groundColor.set('#4a2a3a');
-
-  if (p.id === 'throne') {
-    const carpet = mesh(new THREE.PlaneGeometry(1.1, 12), mat('#9c1f33', { roughness: .9, sheen: 1, sheenColor: new THREE.Color('#ff7a8a') }));
-    carpet.rotation.x = -Math.PI / 2; carpet.position.set(0, .004, -3); g.add(carpet);
-    const stone = mat('#d9c3a5', { roughness: .8 }), gold = mat('#d8ae4e', { metalness: 1, roughness: .3 });
-    for (const [x, z] of [[-1.5, -1.6], [1.5, -1.6], [-2.1, -3.4], [2.1, -3.4], [-2.7, -5.2], [2.7, -5.2]]) {
-      const col = mesh(new THREE.CylinderGeometry(.16, .18, 4, 24), stone); col.position.set(x, 2, z); g.add(col);
-      const cap = mesh(new THREE.CylinderGeometry(.24, .2, .14, 24), gold); cap.position.set(x, 4, z); g.add(cap);
-      const base = mesh(new THREE.CylinderGeometry(.22, .24, .16, 24), gold); base.position.set(x, .08, z); g.add(base);
-    }
-    const throne = new THREE.Group();
-    const seat = mesh(new THREE.BoxGeometry(.9, .5, .7), mat('#9c1f33', { sheen: 1, sheenColor: new THREE.Color('#ff8a9a') }));
-    seat.position.set(0, .25, 0); throne.add(seat);
-    const back = mesh(new THREE.BoxGeometry(.9, 1.7, .14), gold);
-    back.position.set(0, .85, -.32); throne.add(back);
-    throne.position.set(0, 0, -4.2); g.add(throne);
-    rim.color.set('#ffb38a');
-  } else if (p.id === 'garden') {
-    const bush = mat('#3f7a3c', { roughness: .85 });
-    const roses = ['#e8436a', '#ff9ab8', '#ffffff'];
-    for (let i = 0; i < 14; i++) {
-      const a = -Math.PI / 2 + (i / 13 - .5) * 2.6;
-      const r = 3.2 + (i % 3) * .5;
-      const b = mesh(new THREE.SphereGeometry(.45 + (i % 2) * .15, 20, 14), bush);
-      b.position.set(Math.cos(a) * r, .35, Math.sin(a) * r); b.scale.y = .85; g.add(b);
-      for (let k = 0; k < 5; k++) {
-        const ro = new THREE.Mesh(new THREE.SphereGeometry(.05, 10, 8), mat(roses[(i + k) % 3], { roughness: .5 }));
-        const t = k / 5 * Math.PI * 2;
-        ro.position.copy(b.position).add(new THREE.Vector3(Math.cos(t) * .4, .15 + (k % 2) * .18, Math.sin(t) * .4 + .05));
-        g.add(ro);
-      }
-    }
-    const path = new THREE.Mesh(new THREE.CircleGeometry(1.1, 48), mat('#d9cbb0', { roughness: .9 }));
-    path.rotation.x = -Math.PI / 2; path.position.y = .003; path.receiveShadow = true; g.add(path);
-    const arch = mesh(new THREE.TorusGeometry(1.2, .06, 10, 40, Math.PI), mat('#f4efe6'));
-    arch.position.set(0, 1.4, -2.6); g.add(arch);
-    hemi.color.set('#e9f4ff'); hemi.groundColor.set('#55703f'); rim.color.set('#fff4c8');
-  } else if (p.id === 'night') {
-    const starGeo = new THREE.BufferGeometry();
-    const arr = [];
-    for (let i = 0; i < 500; i++) {
-      const a = Math.random() * Math.PI * 2, e = Math.random() * 1.2 + .05, r = 14;
+  scene.environmentIntensity = .55;
+  const extras = new THREE.Group();
+  if (p.id === 'throne') { rim.color.set('#ffb38a'); }
+  else if (p.id === 'garden') { hemi.color.set('#e9f4ff'); hemi.groundColor.set('#55703f'); rim.color.set('#fff4c8'); }
+  else if (p.id === 'ball') { hemi.color.set('#fff0f4'); rim.color.set('#ffd0e4'); }
+  else if (p.id === 'night') {
+    const starGeo = new THREE.BufferGeometry(), arr = [];
+    for (let i = 0; i < 600; i++) {
+      const a = Math.random() * Math.PI * 2, e = Math.random() * 1.2 + .08, r = 22;
       arr.push(Math.cos(a) * Math.cos(e) * r, Math.sin(e) * r, Math.sin(a) * Math.cos(e) * r);
     }
     starGeo.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
-    g.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: '#fff6d8', size: .06, fog: false })));
-    const moon = new THREE.Mesh(new THREE.SphereGeometry(.6, 32, 20), new THREE.MeshBasicMaterial({ color: '#fff3c4', fog: false }));
-    moon.position.set(-3.5, 5, -10); g.add(moon);
-    for (let i = 0; i < 24; i++) {
-      const f = new THREE.Mesh(new THREE.SphereGeometry(.018, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffe58a' }));
-      const base = new THREE.Vector3((Math.random() - .5) * 3.2, .2 + Math.random() * 1.6, -.6 - Math.random() * 1.8);
+    extras.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: '#fff6d8', size: .08, fog: false })));
+    const moon = new THREE.Mesh(new THREE.SphereGeometry(.9, 32, 20), new THREE.MeshBasicMaterial({ color: '#fff3c4', fog: false }));
+    moon.position.set(-6, 8, -18); extras.add(moon);
+    for (let i = 0; i < 28; i++) {
+      const f = new THREE.Mesh(new THREE.SphereGeometry(.016, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffe58a' }));
+      const base = new THREE.Vector3((Math.random() - .5) * 4, .3 + Math.random() * 1.6, -.5 - Math.random() * 2.2);
       f.position.copy(base); f.userData = { base, ph: Math.random() * 6.28 };
-      g.add(f); animated.push(f);
+      extras.add(f); animated.push(f);
     }
-    key.intensity = 1.5; hemi.intensity = .75; hemi.color.set('#b8c4ff'); hemi.groundColor.set('#1a1838'); rim.color.set('#9fb4ff');
-  } else if (p.id === 'ball') {
-    const c = document.createElement('canvas'); c.width = c.height = 256;
-    const x = c.getContext('2d');
-    for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { x.fillStyle = (i + j) % 2 ? '#f5e8e2' : '#d9b9b3'; x.fillRect(i * 32, j * 32, 32, 32); }
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(10, 10);
-    floor.material.map = t; floor.material.color.set('#ffffff'); floor.material.needsUpdate = true;
-    const pil = mat('#f7e3ea', { roughness: .4 });
-    for (let i = 0; i < 7; i++) {
-      const a = -Math.PI / 2 + (i / 6 - .5) * 2.4;
-      const col = mesh(new THREE.CylinderGeometry(.14, .14, 4.4, 24), pil);
-      col.position.set(Math.cos(a) * 3.6, 2.2, Math.sin(a) * 3.6); g.add(col);
-    }
-    for (const [cx, cz] of [[-1.3, -2.2], [1.3, -2.2]]) {
-      const ch = new THREE.Group();
-      for (let k = 0; k < 10; k++) {
-        const l = new THREE.Mesh(new THREE.SphereGeometry(.05, 10, 8), new THREE.MeshBasicMaterial({ color: '#fff2c2' }));
-        const t2 = k / 10 * Math.PI * 2;
-        l.position.set(Math.cos(t2) * .35, 0, Math.sin(t2) * .35); ch.add(l);
-      }
-      ch.add(new THREE.Mesh(new THREE.TorusGeometry(.35, .012, 6, 40), mat('#d8ae4e', { metalness: 1, roughness: .3 })).rotateX(Math.PI / 2));
-      ch.position.set(cx, 3, cz); g.add(ch);
-    }
-    hemi.color.set('#fff0f4'); rim.color.set('#ffd0e4');
+    key.intensity = 1.3; hemi.intensity = .7; hemi.color.set('#b8c4ff'); hemi.groundColor.set('#1a1838'); rim.color.set('#9fb4ff');
+    scene.environmentIntensity = .3;
   }
-  placeGroup = g;
-  scene.add(g);
+  const g = new THREE.Group(); g.add(extras); g.userData.extras = extras;
+  placeGroup = g; scene.add(g);
+  loadPlaceModel(p.id).then(model => { if (token === placeToken) g.add(model); })
+    .catch(err => { console.error(err); toast('Ort konnte nicht geladen werden'); });
 }
 
 function rebuild(what) {
-  if (what === 'dress' || what === 'color') { applyDress(); buildCrown(); }
+  if (what === 'dress' || what === 'color' || what === 'fabric') { applyDress(); buildCrown(); }
   if (what === 'hair' || what === 'hairColor') applyHair();
   if (what === 'crown') buildCrown();
   if (what === 'jewelry') buildJewelry();
@@ -632,9 +563,9 @@ let camAnim = 0;
 function frame(animate = true) {
   const aspect = camera.aspect, tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   let target, dist;
-  if (mode === 'face') { target = new THREE.Vector3(0, headTop - .11, .02); dist = Math.max(.3 / tan, .24 / (tan * aspect)); }
+  if (mode === 'face') { target = new THREE.Vector3(0, headTop - .12, .03); dist = Math.max(.17 / tan, .13 / (tan * aspect)); }
   else {
-    const h = 1.78, w = 1.3;
+    const h = 1.85, w = 1.55;
     target = new THREE.Vector3(0, .86, 0);
     dist = Math.max((h / 2) / tan, (w / 2) / (tan * aspect)) * 1.06;
   }
@@ -688,6 +619,11 @@ const ICON = {
   ballgown: SV('<circle cx="24" cy="8" r="4.5" fill="#f3c7aa"/><path d="M19 14h10l2 10c6 2 11 9 12 20H5c1-11 6-18 12-20z" fill="currentColor"/>'),
   aline: SV('<circle cx="24" cy="8" r="4.5" fill="#f3c7aa"/><path d="M19.5 14h9l1.5 10 8 20H10l8-20z" fill="currentColor"/>'),
   mermaid: SV('<circle cx="24" cy="8" r="4.5" fill="#f3c7aa"/><path d="M19.5 14h9l1 12-1.5 8c3 4 6 7 9 10H12c3-3 6-6 9-10l-1.5-8z" fill="currentColor"/>'),
+  empire: SV('<circle cx="24" cy="8" r="4.5" fill="#f3c7aa"/><path d="M19.5 14h9l.5 6c2 8 5 16 7 24H12c2-8 5-16 7-24z" fill="currentColor"/><path d="M18 20h12" stroke="#e9c46a" stroke-width="2"/>'),
+  tulle: SV('<circle cx="24" cy="8" r="4.5" fill="#f3c7aa"/><path d="M19.5 14h9l1.5 10c5 3 9 10 10 20H8c1-10 5-17 10-20z" fill="currentColor" opacity=".45"/><path d="M19.5 14h9l1.5 10 5 20H13l5-20z" fill="currentColor"/>'),
+  satin: SV('<path d="M8 12c10-6 22 6 32 0v26c-10 6-22-6-32 0z" fill="currentColor"/><path d="M12 16c8-3 16 4 24 1" stroke="#fff" stroke-opacity=".6" stroke-width="3" fill="none"/>'),
+  brocade: SV('<rect x="8" y="10" width="32" height="28" rx="3" fill="currentColor"/><path d="M24 14l3 7-3 7-3-7zM16 30c2-4 6-4 8-2 2-2 6-2 8 2" stroke="#fff" stroke-opacity=".7" stroke-width="2" fill="#fff" fill-opacity=".5"/>'),
+  velvet: SV('<path d="M8 12c10-6 22 6 32 0v26c-10 6-22-6-32 0z" fill="currentColor" opacity=".75"/><path d="M8 30c10-6 22 6 32 0v8c-10 6-22-6-32 0z" fill="currentColor"/>'),
   summer: SV('<circle cx="24" cy="8" r="4.5" fill="#f3c7aa"/><path d="M19.5 14h9l1.5 9 6 11H12l6-11z" fill="currentColor"/><path d="M21 34v10M27 34v10" stroke="#f3c7aa" stroke-width="2.4" stroke-linecap="round"/>'),
   long: SV('<path d="M24 6c-9 0-12 7-12 14v22h6V22h12v20h6V20c0-7-3-14-12-14z" fill="currentColor"/><circle cx="24" cy="20" r="8" fill="#f3c7aa"/><path d="M15.5 17c2-6 15-6 17 0-5-2-12-2-17 0z" fill="currentColor"/>'),
   braid: SV('<circle cx="24" cy="18" r="10" fill="currentColor"/><circle cx="24" cy="20" r="8" fill="#f3c7aa"/><path d="M15.5 17c2-6 15-6 17 0-5-2-12-2-17 0z" fill="currentColor"/><g fill="currentColor"><ellipse cx="35" cy="28" rx="3.4" ry="4"/><ellipse cx="36" cy="35" rx="3" ry="3.6"/><ellipse cx="36.5" cy="41.5" rx="2.6" ry="3"/></g>'),
@@ -703,13 +639,28 @@ const ICON = {
 };
 const CATS = [
   { id: 'dress', name: 'Kleid', items: DRESSES, pic: i => ICON[i.id] },
+  { id: 'fabric', name: 'Stoff', items: FABRICS, pic: i => ICON[i.id] },
   { id: 'color', name: 'Farbe', items: COLORS, sw: i => `linear-gradient(135deg, ${i.main} 60%, ${i.trim} 60%)` },
   { id: 'hair', name: 'Frisur', items: HAIRSTYLES, pic: i => ICON[i.id] },
   { id: 'hairColor', name: 'Haarfarbe', items: HAIRCOLORS, sw: i => i.c },
   { id: 'crown', name: 'Krone', items: CROWNS, pic: i => ICON[i.id] },
   { id: 'jewelry', name: 'Schmuck', items: JEWELRY, pic: i => ICON[i.id] },
   { id: 'place', name: 'Ort', items: PLACES, sw: i => `linear-gradient(180deg, ${i.g[0]}, ${i.g[1]})`, square: true },
+  { id: 'saved', name: 'Meine Outfits' },
 ];
+/* Gespeicherte Outfits: liegen nur auf diesem Gerät (localStorage) */
+const SAVED_KEY = 'prinzessin-saved-v1';
+function loadSaved() { try { return JSON.parse(localStorage.getItem(SAVED_KEY) || '[]'); } catch (e) { return []; } }
+function storeSaved(list) { try { localStorage.setItem(SAVED_KEY, JSON.stringify(list)); return true; } catch (e) { return false; } }
+function snapshot() {
+  // Ein kleines Vorschaubild der aktuellen Ansicht
+  renderer.render(scene, camera);
+  const src = renderer.domElement, c = document.createElement('canvas');
+  c.width = 120; c.height = 160;
+  const g = c.getContext('2d'), ar = src.width / src.height, tw = src.height * .75;
+  g.drawImage(src, (src.width - Math.min(tw, src.width)) / 2, 0, Math.min(tw, src.width), src.height, 0, 0, 120, 160);
+  try { return c.toDataURL('image/jpeg', .72); } catch (e) { return ''; }
+}
 let activeCat = 'dress';
 try { activeCat = localStorage.getItem(KEY + '-tab') || 'dress'; } catch (e) {}
 if (!CATS.find(c => c.id === activeCat)) activeCat = 'dress';
@@ -721,10 +672,20 @@ function renderTabs() {
 function renderOptions() {
   const cat = CATS.find(c => c.id === activeCat);
   optsEl.setAttribute('aria-label', cat.name);
+  if (cat.id === 'saved') {
+    const list = loadSaved();
+    optsEl.innerHTML = list.length ? list.map((o, k) => {
+      const d = DRESSES.find(x => x.id === o.state.dress), c = COLORS.find(x => x.id === o.state.color);
+      return `<div class="opt saved" role="radio" tabindex="0" id="saved-${k}" aria-checked="false" data-k="${k}">
+        ${o.thumb ? `<img class="thumb" src="${o.thumb}" alt="">` : ''}<span class="lbl">${d ? d.name : ''}<br>${c ? c.name : ''}</span>
+        <button class="del" type="button" data-del="${k}" aria-label="Outfit löschen">×</button></div>`;
+    }).join('') : '<p class="empty">Noch keine Outfits gespeichert. Tippe oben auf das Herz, um das aktuelle Outfit hier abzulegen.</p>';
+    return;
+  }
   const dressColor = COLORS.find(x => x.id === state.color).main;
   const hairColor = HAIRCOLORS.find(x => x.id === state.hairColor).c;
   optsEl.innerHTML = cat.items.map(i => {
-    const tint = cat.id === 'dress' ? dressColor : cat.id === 'hair' ? hairColor : 'var(--ink-soft)';
+    const tint = cat.id === 'dress' || cat.id === 'fabric' ? dressColor : cat.id === 'hair' ? hairColor : 'var(--ink-soft)';
     const vis = cat.sw ? `<span class="sw" style="background:${cat.sw(i)};${cat.square ? 'border-radius:10px;' : ''}"></span>` : `<span class="pic" style="color:${tint}">${cat.pic(i)}</span>`;
     return `<button class="opt" role="radio" id="opt-${cat.id}-${i.id}" type="button" aria-checked="${state[cat.id] === i.id}" data-id="${i.id}">${vis}<span class="lbl">${i.name}</span></button>`;
   }).join('');
@@ -737,6 +698,15 @@ tabsEl.addEventListener('click', e => {
   b.scrollIntoView({ inline: 'nearest', block: 'nearest' });
 });
 optsEl.addEventListener('click', e => {
+  if (activeCat === 'saved') {
+    const list = loadSaved();
+    const del = e.target.closest('[data-del]');
+    if (del) { list.splice(+del.dataset.del, 1); storeSaved(list); renderOptions(); toast('Outfit gelöscht'); return; }
+    const t = e.target.closest('.opt'); if (!t) return;
+    const o = list[+t.dataset.k]; if (!o) return;
+    state = { ...DEFAULT, ...o.state }; save(); applyAll(); buildPlace(); toast('Outfit angezogen');
+    return;
+  }
   const b = e.target.closest('.opt'); if (!b) return;
   if (state[activeCat] === b.dataset.id) return;
   state[activeCat] = b.dataset.id;
@@ -744,9 +714,17 @@ optsEl.addEventListener('click', e => {
 });
 const pick = a => a[Math.floor(Math.random() * a.length)].id;
 document.getElementById('btnRandom').addEventListener('click', () => {
-  state = { dress: pick(DRESSES), color: pick(COLORS), hair: pick(HAIRSTYLES), hairColor: pick(HAIRCOLORS), crown: pick(CROWNS.slice(0, 3)), jewelry: pick(JEWELRY), place: state.place };
+  state = { dress: pick(DRESSES), fabric: pick(FABRICS), color: pick(COLORS), hair: pick(HAIRSTYLES), hairColor: pick(HAIRCOLORS), crown: pick(CROWNS.slice(0, 3)), jewelry: pick(JEWELRY), place: state.place };
   save(); applyAll(); renderOptions();
   toast('Neues Outfit');
+});
+document.getElementById('btnSave').addEventListener('click', () => {
+  const list = loadSaved();
+  list.unshift({ state: { ...state }, thumb: snapshot(), at: Date.now() });
+  if (list.length > 24) list.length = 24;
+  if (!storeSaved(list)) { list.forEach(o => { o.thumb = ''; }); if (!storeSaved(list)) { toast('Speichern ist auf diesem Gerät nicht möglich'); return; } }
+  toast('Outfit gespeichert');
+  if (activeCat === 'saved') renderOptions();
 });
 const btnFace = document.getElementById('btnFace');
 btnFace.addEventListener('click', () => {
