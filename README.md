@@ -19,9 +19,14 @@ Voraussetzungen: Python 3.13, Blender als Python-Modul (`pip install bpy`, getes
 die MPFB2-Erweiterung (2.0.18) und die MakeHuman System Assets (CC0), entpackt in
 `~/.config/blender/5.3/extensions/.user/user_default/mpfb/data/`.
 
+In der Cloud-Umgebung „Prinzessin 3D“ richtet ein Setup-Skript das alles automatisch ein
+(Blender-Modul unter `/opt/princess-bl`). Danach:
+
 ```bash
-python -m venv bl && ./bl/bin/pip install bpy
-./bl/bin/python tools/blender/build_princess.py build/princess.gltf
+/opt/princess-bl/bin/python tools/blender/build_princess.py build/princess.gltf
+```
+
+```bash
 python3 tools/pack_gltf.py build prototype-v2/assets
 ```
 
