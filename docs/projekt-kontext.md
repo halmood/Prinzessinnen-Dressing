@@ -75,7 +75,7 @@ Danach wird `prototype-v2/index.html` zusammen mit allen Dateien unter `assets/`
 
 ## Offene Punkte (Auswahl für die nächsten Schritte)
 
-1. Installierbare App mit Offline-Modus: Artifacts erlauben keine Service Worker. Dafür braucht es ein anderes Hosting, zum Beispiel GitHub Pages (Entscheidung offen).
+1. GitHub Pages einschalten (Repository öffentlich, Pages aus `main` / Root). Die App-Dateien (`app.html`, `manifest.webmanifest`, `sw.js`, Icons) sind fertig und lokal offline getestet. Nach jeder Änderung an `index.html` `tools/make_pages.py` ausführen und bei neuen Assets `VERSION` in `sw.js` erhöhen.
 2. Ladezeit senken: `princess.json` ist 14,5 MB groß, die Grenze liegt bei 16 MB. Kleider sollten wie die Orte einzeln nachgeladen werden.
 3. Ränder der simulierten Röcke wirken an den Seiten noch ausgefranst. Abhilfe: Saum glätten oder eine Unterteilungsstufe nur für den Saum.
 4. Test auf einem echten Android-Gerät mit Rückmeldung zu Leistung und Bedienung

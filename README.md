@@ -46,6 +46,18 @@ for n in throne garden ball night; do python3 tools/pack_gltf.py build/places pr
 python3 tools/textures/make_textures.py prototype-v2/assets
 ```
 
+## Als App auf GitHub Pages
+
+`prototype-v2/app.html` ist dieselbe Seite wie das Artifact, mit eigenem HTML-Gerüst, App-Manifest und Service Worker
+(`sw.js`, speichert App, Three.js und alle Modelle für die Offline-Nutzung). Nach Änderungen an `prototype-v2/index.html`:
+
+```bash
+python3 tools/make_pages.py
+```
+
+Bei geänderten Assets die Konstante `VERSION` in `prototype-v2/sw.js` hochzählen, damit installierte Apps neu laden.
+Adresse nach dem Einschalten von Pages: https://halmood.github.io/prinzessinnen-dressing/
+
 ## Veröffentlichte Prototypen
 
 - Prototyp 1: https://claude.ai/artifact/Js8V5sqsJNiqYynAampVUC

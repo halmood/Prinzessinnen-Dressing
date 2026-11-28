@@ -1,5 +1,9 @@
 <title>Prinzessinnen-Umstyling 2</title>
 <meta name="claude:viewport-fit-sides" content="cover">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2b1630">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@1,9..144,600&family=Nunito:wght@500;700;800&display=swap">
@@ -748,4 +752,8 @@ const hint = document.getElementById('hint');
 controls.addEventListener('start', () => { hint.style.opacity = '0'; });
 setTimeout(() => { hint.style.opacity = '0'; }, 6000);
 renderTabs(); renderOptions();
+/* Offline-Modus: nur auf eigenem Hosting (z. B. GitHub Pages). In Artifacts schlägt das still fehl. */
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && !/claude\.ai|claudeusercontent/.test(location.hostname)) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
 </script>

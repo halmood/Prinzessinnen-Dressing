@@ -1,0 +1,771 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+body { margin: 0; font: 14px system-ui, sans-serif; } [hidden] { display: none !important; }</style>
+</head>
+<body>
+<title>Prinzessinnen-Umstyling 2</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2b1630">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@1,9..144,600&family=Nunito:wght@500;700;800&display=swap">
+<style>
+/* Layout: eine Bühne oben (3D-Figur), darunter ein samtiges Ankleide-Fach mit Reitern. Bewusst eine einzige, dunkle Samt-Optik. */
+:root {
+  --velvet: #2b1630;      /* Grund des Ankleide-Fachs */
+  --velvet-2: #3b2142;    /* Kacheln */
+  --velvet-3: #4f2d57;    /* aktive Kachel */
+  --ink: #fbeff2;         /* Text */
+  --ink-soft: #cdb3c8;    /* Nebentext */
+  --gold: #e9c46a;        /* Akzent, Auswahlrahmen */
+  --rose: #f4a6c1;        /* zweiter Akzent */
+  --font-display: "Fraunces", "Georgia", serif;
+  --font-body: "Nunito", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body {
+  background: var(--velvet);
+  color: var(--ink);
+  font-family: var(--font-body);
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+#app { height: 100%; display: flex; flex-direction: column; }
+#stage { position: relative; flex: 1 1 auto; min-height: 0; background: #1a0f1f; }
+#stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.topbar {
+  position: absolute; top: 0; left: 0; right: 0;
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+  padding-top: 10px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  pointer-events: none;
+}
+.brand { pointer-events: none; text-shadow: 0 1px 3px rgba(30, 10, 30, .8), 0 0 14px rgba(30, 10, 30, .6); }
+.brand h1 {
+  margin: 0; font-family: var(--font-display); font-style: italic; font-weight: 600;
+  font-size: clamp(20px, 5.4vw, 28px); line-height: 1.05; letter-spacing: .2px; text-wrap: balance;
+}
+.brand p { margin: 4px 0 0; font-size: 11px; font-weight: 800; letter-spacing: 1.4px; text-transform: uppercase; color: var(--gold); }
+.tools { display: flex; gap: 8px; pointer-events: auto; }
+.tool {
+  width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255,255,255,.28);
+  background: rgba(43, 22, 48, .62); color: var(--ink); display: grid; place-items: center;
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); cursor: pointer;
+}
+.tool svg { width: 22px; height: 22px; }
+.tool[aria-pressed="true"] { background: var(--gold); color: var(--velvet); border-color: var(--gold); }
+.tool:focus-visible, .tab:focus-visible, .opt:focus-visible { outline: 3px solid var(--rose); outline-offset: 2px; }
+.hint {
+  position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%);
+  font-size: 12px; font-weight: 700; color: var(--ink); background: rgba(43,22,48,.6);
+  padding: 6px 12px; border-radius: 999px; pointer-events: none; transition: opacity .6s; white-space: nowrap;
+}
+.toast {
+  position: absolute; left: 50%; top: 64px; transform: translateX(-50%);
+  background: var(--gold); color: var(--velvet); font-weight: 800; font-size: 13px;
+  padding: 7px 14px; border-radius: 999px; opacity: 0; transition: opacity .3s; pointer-events: none;
+}
+.toast.show { opacity: 1; }
+
+.sheet {
+  flex: 0 0 auto;
+  background: var(--velvet);
+  border-top: 1px solid rgba(233, 196, 106, .35);
+  box-shadow: 0 -10px 30px rgba(10, 0, 15, .45);
+  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+}
+.tabs {
+  display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none;
+  padding-block: 10px 8px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.tabs::-webkit-scrollbar { display: none; }
+.tab {
+  flex: 0 0 auto; border: 0; cursor: pointer; font: inherit; font-weight: 800; font-size: 14px;
+  color: var(--ink-soft); background: transparent; padding: 8px 14px; border-radius: 999px; min-height: 40px;
+}
+.tab[aria-selected="true"] { background: var(--rose); color: var(--velvet); }
+.options {
+  display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 4px 0;
+}
+.options::-webkit-scrollbar { display: none; }
+.opt {
+  border: 2px solid transparent; background: var(--velvet-2); color: var(--ink); cursor: pointer;
+  border-radius: 14px; padding: 8px 4px 7px; font: inherit; font-size: 12px; font-weight: 700;
+  display: flex; flex-direction: column; align-items: center; gap: 5px; min-height: 84px; flex: 0 0 82px; scroll-snap-align: start;
+}
+.opt[aria-checked="true"] { border-color: var(--gold); background: var(--velvet-3); }
+.opt .pic { width: 46px; height: 46px; display: grid; place-items: center; }
+.opt .pic svg { width: 46px; height: 46px; }
+.opt .thumb { width: 54px; height: 72px; border-radius: 8px; object-fit: cover; background: #1a0f1f; }
+.opt.saved { position: relative; flex-basis: 86px; }
+.opt .del { position: absolute; top: 3px; right: 3px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(26, 15, 31, .8); color: var(--ink); font: inherit; font-weight: 800; line-height: 1; cursor: pointer; }
+.empty { color: var(--ink-soft); font-weight: 700; font-size: 13px; padding: 14px 0 18px; line-height: 1.4; }
+.opt .sw { width: 38px; height: 38px; border-radius: 50%; box-shadow: inset 0 -6px 10px rgba(0,0,0,.25), 0 0 0 2px rgba(255,255,255,.18); }
+.opt span.lbl { line-height: 1.15; text-align: center; font-size: 11.5px; hyphens: auto; -webkit-hyphens: auto; overflow-wrap: break-word; max-width: 100%; }
+.loading { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; text-align: center; background: #1a0f1f; z-index: 2; font-weight: 700; }
+.loading[hidden] { display: none; }
+.loading .track { width: 200px; height: 6px; border-radius: 3px; background: var(--velvet-2); overflow: hidden; margin: 0 auto; }
+.loading .bar { width: 0; height: 100%; background: var(--gold); transition: width .2s; }
+.loading p { margin: 0; color: var(--ink-soft); }
+.fail { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; font-weight: 700; color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .toast, .hint { transition: none; } }
+</style>
+
+<div id="app">
+  <div id="stage">
+    <div class="topbar">
+      <div class="brand">
+        <h1>Prinzessinnen-Umstyling</h1>
+        <p>Prototyp 2 · MakeHuman-Figur</p>
+      </div>
+      <div class="tools">
+        <button class="tool" id="btnSave" type="button" aria-label="Outfit speichern" title="Outfit speichern">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>
+        </button>
+        <button class="tool" id="btnRandom" type="button" aria-label="Zufälliges Outfit" title="Zufälliges Outfit">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 5.2L20 9l-4.3 3.8L17 18.5 12 15.6 7 18.5l1.3-5.7L4 9l5.8-.8z"/></svg>
+        </button>
+        <button class="tool" id="btnFace" type="button" aria-pressed="false" aria-label="Nahaufnahme Gesicht" title="Nahaufnahme">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2M8.5 11h5M11 8.5v5"/></svg>
+        </button>
+        <button class="tool" id="btnSpin" type="button" aria-pressed="false" aria-label="Figur drehen" title="Drehen">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="loading" id="loading"><div class="track"><div class="bar" id="bar"></div></div><p>Die Prinzessin wird geladen …</p></div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <div class="hint" id="hint">Wischen zum Drehen · Zwei Finger zum Zoomen</div>
+  </div>
+  <div class="sheet">
+    <nav class="tabs" id="tabs" role="tablist" aria-label="Kategorien"></nav>
+    <div class="options" id="options" role="radiogroup"></div>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+document.documentElement.lang = 'de';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+/* ---------- Katalog (später: manifest.json pro Asset) ---------- */
+const COLORS = [
+  { id: 'rose',    name: 'Rosé',       main: '#f2a7bf', trim: '#fff4ea' },
+  { id: 'ivory',   name: 'Elfenbein',  main: '#f3e6cf', trim: '#d9ad4f' },
+  { id: 'royal',   name: 'Königsblau', main: '#3554b5', trim: '#e8c46a' },
+  { id: 'emerald', name: 'Smaragd',    main: '#1f7a5a', trim: '#e8c46a' },
+  { id: 'gold',    name: 'Gold',       main: '#e2b84f', trim: '#fff4ea', metal: .35 },
+  { id: 'lilac',   name: 'Flieder',    main: '#b79be0', trim: '#ffffff' },
+  { id: 'ruby',    name: 'Rubin',      main: '#a8233b', trim: '#e8c46a' },
+  { id: 'sky',     name: 'Himmel',     main: '#9fd0f0', trim: '#ffffff' },
+];
+const HAIRCOLORS = [
+  { id: 'blond', name: 'Blond', c: '#e6bf68' }, { id: 'honey', name: 'Honig', c: '#c08a3e' },
+  { id: 'brown', name: 'Braun', c: '#5a3420' }, { id: 'black', name: 'Schwarz', c: '#1f1716' },
+  { id: 'red', name: 'Rot', c: '#b4452a' }, { id: 'pink', name: 'Rosa', c: '#f19bbd' },
+  { id: 'silver', name: 'Silber', c: '#dfe2ea' }, { id: 'blue', name: 'Eisblau', c: '#8fb6e6' },
+];
+const DRESSES = [
+  { id: 'ballgown', name: 'Ballkleid', legs: false }, { id: 'aline', name: 'A-Linie', legs: false },
+  { id: 'mermaid', name: 'Meerjungfrau', legs: false }, { id: 'empire', name: 'Empire', legs: true },
+  { id: 'tulle', name: 'Tüllkleid', legs: false }, { id: 'summer', name: 'Sommerkleid', legs: true },
+];
+const FABRICS = [
+  { id: 'satin', name: 'Satin' }, { id: 'brocade', name: 'Brokat' }, { id: 'velvet', name: 'Samt' },
+];
+const HAIRSTYLES = [
+  { id: 'long', name: 'Lange Haare' }, { id: 'braid', name: 'Zopf' },
+  { id: 'ponytail', name: 'Pferdeschwanz' }, { id: 'bob', name: 'Bob' },
+];
+const CROWNS = [
+  { id: 'crown', name: 'Krone' }, { id: 'tiara', name: 'Diadem' },
+  { id: 'flowers', name: 'Blumenkranz' }, { id: 'none', name: 'Ohne' },
+];
+const JEWELRY = [
+  { id: 'pearls', name: 'Perlen' }, { id: 'heart', name: 'Herzkette' }, { id: 'none', name: 'Ohne' },
+];
+const PLACES = [
+  { id: 'throne', name: 'Thronsaal', g: ['#4a1a26', '#c98a5a'] },
+  { id: 'garden', name: 'Schlossgarten', g: ['#86c1e6', '#fde6cf'] },
+  { id: 'night', name: 'Sternennacht', g: ['#0b1030', '#43306a'] },
+  { id: 'ball', name: 'Ballsaal', g: ['#c98fb0', '#fff0e0'] },
+];
+
+const DEFAULT = { dress: 'ballgown', fabric: 'satin', color: 'rose', hair: 'long', hairColor: 'blond', crown: 'crown', jewelry: 'pearls', place: 'throne' };
+const KEY = 'prinzessin-outfit-v2';
+let state = { ...DEFAULT };
+try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) state = { ...DEFAULT, ...s }; } catch (e) {}
+if (!HAIRSTYLES.find(h => h.id === state.hair)) state.hair = 'long';
+function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+
+/* ---------- Renderer, Szene, Kamera ---------- */
+const stage = document.getElementById('stage');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+} catch (e) {
+  stage.insertAdjacentHTML('beforeend', '<div class="fail">Dieses Gerät kann die 3D-Ansicht nicht anzeigen. Bitte in Chrome mit aktivierter Hardwarebeschleunigung öffnen.</div>');
+  throw e;
+}
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = .9;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+stage.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(35, 1, 0.05, 60);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enablePan = false;
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 0.3;
+controls.maxDistance = 6;
+controls.minPolarAngle = 0.35;
+controls.maxPolarAngle = 1.62;
+controls.autoRotateSpeed = 1.6;
+
+const hemi = new THREE.HemisphereLight(0xfff1e6, 0x4a2a3a, 1.0);
+scene.add(hemi);
+const key = new THREE.DirectionalLight(0xfff3e0, 2.4);
+key.position.set(1.6, 3.2, 2.4);
+key.castShadow = true;
+key.shadow.mapSize.set(1024, 1024);
+key.shadow.camera.left = -1.5; key.shadow.camera.right = 1.5;
+key.shadow.camera.top = 2.2; key.shadow.camera.bottom = -0.5;
+key.shadow.camera.near = 0.5; key.shadow.camera.far = 8;
+key.shadow.bias = -0.0008;
+scene.add(key);
+const rim = new THREE.DirectionalLight(0xffc6dc, 1.4);
+rim.position.set(-2, 2.2, -2.5);
+scene.add(rim);
+const fill = new THREE.DirectionalLight(0xfff0f0, 1.1);
+fill.position.set(-.6, 1.3, 3);
+scene.add(fill);
+
+/* ---------- Umgebungslicht (bildbasiert, ohne Download) ---------- */
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.55;
+
+/* ---------- Hilfsfunktionen ---------- */
+function mat(color, opts = {}) { return new THREE.MeshPhysicalMaterial({ color, roughness: .55, ...opts }); }
+function mesh(geo, material, { shadow = true } = {}) { const m = new THREE.Mesh(geo, material); m.castShadow = shadow; m.receiveShadow = shadow; return m; }
+function gradientTexture([top, bottom]) {
+  const c = document.createElement('canvas'); c.width = 4; c.height = 256;
+  const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, top); gr.addColorStop(1, bottom); g.fillStyle = gr; g.fillRect(0, 0, 4, 256);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function disposeTree(obj) {
+  obj.traverse(o => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.map) m.map.dispose(); m.dispose(); });
+  });
+}
+/* Feines Stoffrelief als Normal-Map (Satin-Köper), einmal erzeugt */
+function fabricNormal() {
+  const n = 256, c = document.createElement('canvas'); c.width = c.height = n;
+  const g = c.getContext('2d'), img = g.createImageData(n, n);
+  const h = (x, y) => Math.sin((x + y) * Math.PI * 2 / 4) * .5 + Math.sin((x - y * .3) * Math.PI * 2 / 128) * .15;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const dx = h(x + 1, y) - h(x - 1, y), dy = h(x, y + 1) - h(x, y - 1);
+    const i = (y * n + x) * 4;
+    img.data[i] = 128 + dx * 40; img.data[i + 1] = 128 + dy * 40; img.data[i + 2] = 255; img.data[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3);
+  return t;
+}
+const FABRIC_N = fabricNormal();
+
+/* ---------- Figur laden ---------- */
+const princess = new THREE.Group();
+scene.add(princess);
+const parts = {};          // Name -> Mesh
+const bones = {};          // Name -> Bone
+const restQ = {};          // Ruhe-Rotation der Knochen
+const slots = { crown: new THREE.Group(), jewelry: new THREE.Group() };
+let headBone = null, chestBone = null, headTop = 1.62;
+let placeGroup = null;
+const animated = [];
+
+const M = {
+  main: mat('#ffffff', { side: THREE.DoubleSide, roughness: .48, sheen: 1, sheenRoughness: .35, normalMap: FABRIC_N, normalScale: new THREE.Vector2(.18, .18) }),
+  under: mat('#ffffff', { side: THREE.DoubleSide, roughness: .6, sheen: .8, sheenColor: new THREE.Color('#ffffff'), sheenRoughness: .5 }),
+  trim: mat('#e6bc55', { metalness: 1, roughness: .28 }),
+  shoe: mat('#ffffff', { roughness: .3, clearcoat: .6 }),
+  lace: new THREE.MeshPhysicalMaterial({ color: '#fffaf4', alphaTest: .5, alphaToCoverage: true, side: THREE.DoubleSide, roughness: .7, sheen: .5 }),
+  emb: new THREE.MeshPhysicalMaterial({ color: '#e6bc55', metalness: 1, roughness: .3, alphaTest: .5, alphaToCoverage: true, side: THREE.DoubleSide }),
+  tulle: new THREE.MeshPhysicalMaterial({ color: '#ffffff', transparent: true, opacity: .45, depthWrite: false, side: THREE.DoubleSide, roughness: .8, sheen: 1, sheenRoughness: .6 }),
+  hair: null, brows: null,
+};
+const texLoader = new THREE.TextureLoader();
+function tex(file, repeat) {
+  const t = texLoader.load('assets/' + file);
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  if (repeat) t.repeat.set(repeat, repeat);
+  return t;
+}
+const DAMASK = tex('damask.jpg', 2);
+M.lace.map = tex('lace.png'); M.emb.alphaMap = null; M.emb.map = tex('embroidery.png');
+M.lace.map.wrapT = M.emb.map.wrapS = M.emb.map.wrapT = THREE.ClampToEdgeWrapping;
+
+const loader = new GLTFLoader();
+const loadEl = document.getElementById('loading'), barEl = document.getElementById('bar');
+/* Artifacts erlauben keine data:-Abrufe. Darum wird der eingebettete Puffer hier selbst
+   dekodiert und mit dem JSON zu einem GLB im Speicher zusammengesetzt. */
+function toGLB(json) {
+  const b64 = json.buffers[0].uri.split(',')[1];
+  const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  delete json.buffers[0].uri;
+  let js = new TextEncoder().encode(JSON.stringify(json));
+  const pad = (n) => (4 - n % 4) % 4;
+  const jsLen = js.length + pad(js.length), binLen = bin.length + pad(bin.length);
+  const out = new Uint8Array(12 + 8 + jsLen + 8 + binLen);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, out.length, true);
+  dv.setUint32(12, jsLen, true); dv.setUint32(16, 0x4E4F534A, true);
+  out.set(js, 20); out.fill(0x20, 20 + js.length, 20 + jsLen);
+  const o = 20 + jsLen;
+  dv.setUint32(o, binLen, true); dv.setUint32(o + 4, 0x004E4942, true);
+  out.set(bin, o + 8);
+  return out.buffer;
+}
+async function loadPrincess() {
+  const res = await fetch('assets/princess.json');
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const total = +res.headers.get('content-length') || 0;
+  const reader = res.body.getReader(); const chunks = []; let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read(); if (done) break;
+    chunks.push(value); got += value.length;
+    if (total) barEl.style.width = Math.round(got / total * 90) + '%';
+  }
+  const text = new TextDecoder().decode(await new Blob(chunks).arrayBuffer());
+  const glb = toGLB(JSON.parse(text));
+  barEl.style.width = '95%';
+  return new Promise((ok, fail) => loader.parse(glb, 'assets/', ok, fail));
+}
+loadPrincess().then(gltf => {
+  const root = gltf.scene;
+  root.traverse(o => {
+    if (/^(crown|jewel)_[a-z]+$/.test(o.name)) ACC[o.name] = o;
+    if (o.isMesh && o.material && ACC_MAT[o.material.name]) { o.material = M[ACC_MAT[o.material.name]]; o.castShadow = true; o.frustumCulled = false; return; }
+    if (o.isBone) { bones[o.name] = o; restQ[o.name] = o.quaternion.clone(); }
+    if (!o.isMesh) return;
+    o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
+    parts[o.name] = o;
+    const n = o.name, src = o.material;
+    if (n === 'body') {
+      o.material = new THREE.MeshPhysicalMaterial({ map: src.map, color: '#f4dcd0', roughness: .58, sheen: .35, sheenColor: new THREE.Color('#ffc9c0'), sheenRoughness: .7, specularIntensity: .45 });
+    } else if (n.startsWith('hair_')) {
+      if (!M.hair) M.hair = new THREE.MeshPhysicalMaterial({ map: src.map, color: '#ffffff', alphaTest: .42, alphaToCoverage: true, side: THREE.DoubleSide, roughness: .5, sheen: .7, sheenRoughness: .35 });
+      const m = M.hair.clone(); m.map = src.map; o.material = m; o.castShadow = true;
+    } else if (n === 'eyebrows' || n === 'eyelashes') {
+      o.material = new THREE.MeshStandardMaterial({ map: src.map, color: n === 'eyelashes' ? '#2a1c18' : '#ffffff', alphaTest: .35, alphaToCoverage: true, side: THREE.DoubleSide, roughness: .8, transparent: n === 'eyebrows', opacity: n === 'eyebrows' ? .7 : 1 });
+      o.castShadow = false;
+      if (n === 'eyebrows') M.brows = o.material;
+    } else if (n === 'eyes') {
+      o.material = new THREE.MeshPhysicalMaterial({ map: src.map, roughness: .15, clearcoat: 1, clearcoatRoughness: .05, alphaTest: .5 });
+      o.castShadow = false;
+    } else if (n === 'shoes') {
+      o.material = M.shoe;
+    } else if (n.startsWith('dress_')) {
+      o.material = { dress_trim: M.trim, dress_under: M.under, dress_lace: M.lace, dress_embroidery: M.emb, dress_tulle: M.tulle }[src.name] || M.main;
+      if (src.name === 'dress_tulle' || src.name === 'dress_lace') o.castShadow = false;
+    }
+  });
+  princess.add(root);
+  /* Höhe des Kopfes für Krone und Kamera */
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(parts.body);
+  headTop = box.max.y;
+  headBone = bones.head; chestBone = bones.spine_03;
+  poseArms();
+  applyAll();
+  loadEl.hidden = true;
+  frame(false);
+}).catch(err => {
+  loadEl.querySelector('p').textContent = 'Die Figur konnte nicht geladen werden. Bitte Seite neu laden.';
+  console.error(err);
+});
+
+/* ---------- Pose: Arme aus der A-Pose nach unten, Hände vor dem Körper ---------- */
+const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _pq = new THREE.Quaternion();
+function aim(bone, child, dirWorld) {
+  bone.updateWorldMatrix(true, true);
+  const a = bone.getWorldPosition(_v1), b = child.getWorldPosition(_v2);
+  const cur = b.sub(a).normalize();
+  _q.setFromUnitVectors(cur, dirWorld.clone().normalize());
+  bone.parent.getWorldQuaternion(_pq);
+  // Welt-Delta in lokales Delta umrechnen
+  const local = _pq.clone().invert().multiply(_q).multiply(_pq);
+  bone.quaternion.premultiply(local);
+  bone.updateWorldMatrix(false, true);
+}
+function poseArms() {
+  for (const s of ['l', 'r']) {
+    const sx = s === 'l' ? 1 : -1;
+    const ua = bones['upperarm_' + s], la = bones['lowerarm_' + s], hd = bones['hand_' + s];
+    if (!ua || !la || !hd) continue;
+    // Knochenachse links/rechts bestimmen: der linke Arm liegt bei +x oder -x
+    const side = Math.sign(ua.getWorldPosition(new THREE.Vector3()).x) || sx;
+    aim(ua, la, new THREE.Vector3(side * .18, -1, .12));
+    aim(la, hd, new THREE.Vector3(-side * .55, -.35, .9));
+    restQ['upperarm_' + s] = ua.quaternion.clone();
+    restQ['lowerarm_' + s] = la.quaternion.clone();
+  }
+}
+
+/* ---------- Varianten ein- und ausblenden, Farben setzen ---------- */
+function applyDress() {
+  const col = COLORS.find(x => x.id === state.color);
+  const d = DRESSES.find(x => x.id === state.dress);
+  for (const [n, o] of Object.entries(parts)) if (n.startsWith('dress_')) o.visible = n.startsWith('dress_' + state.dress + '_');
+  M.main.color.set(col.main);
+  M.main.sheenColor = new THREE.Color(col.main).lerp(new THREE.Color('#ffffff'), .5);
+  M.main.metalness = col.metal || 0;
+  const f = state.fabric;
+  M.main.map = f === 'brocade' ? DAMASK : null;
+  M.main.roughness = f === 'velvet' ? .85 : .48;
+  M.main.sheen = 1; M.main.sheenRoughness = f === 'velvet' ? .75 : .35;
+  M.main.normalScale.set(f === 'satin' ? .18 : .05, f === 'satin' ? .18 : .05);
+  if (f === 'velvet') { M.main.color.multiplyScalar(.82); M.main.sheenColor = new THREE.Color(col.main).lerp(new THREE.Color('#ffffff'), .7); }
+  M.main.needsUpdate = true;
+  M.tulle.color.set(new THREE.Color(col.main).lerp(new THREE.Color('#ffffff'), .35));
+  M.lace.color.set(/^#[de]/.test(col.trim) ? '#fff6e6' : col.trim);
+  M.under.color.set(new THREE.Color(col.main).lerp(new THREE.Color('#ffffff'), .45));
+  const goldTrim = /^#[de]/.test(col.trim);
+  M.trim.color.set(col.trim); M.trim.metalness = goldTrim ? 1 : 0; M.trim.roughness = goldTrim ? .28 : .45;
+  M.shoe.color.set(goldTrim ? '#e6bc55' : col.main); M.shoe.metalness = goldTrim ? .8 : 0;
+  if (parts.shoes) parts.shoes.visible = d.legs;
+}
+function applyHair() {
+  const map = { long: 'hair_long01', braid: 'hair_braid01', ponytail: 'hair_ponytail01', bob: 'hair_bob02' };
+  const hc = HAIRCOLORS.find(x => x.id === state.hairColor).c;
+  for (const [n, o] of Object.entries(parts)) if (n.startsWith('hair_')) {
+    o.visible = n === map[state.hair];
+    o.material.color.set(hc);
+    o.material.sheenColor = new THREE.Color(hc).lerp(new THREE.Color('#ffffff'), .45);
+  }
+  if (M.brows) M.brows.color.set(new THREE.Color(hc).multiplyScalar(1.7));
+}
+function applyAll() { applyDress(); applyHair(); buildCrown(); buildJewelry(); }
+
+/* ---------- Kronen und Schmuck: in Blender gebaut, hängen am Skelett ---------- */
+const ACC = {};   // crown_* und jewel_* Knoten
+M.gold = mat('#e6bc55', { metalness: 1, roughness: .2, clearcoat: .5 });
+M.gem = mat('#f2a7bf', { roughness: .02, transmission: .35, thickness: .01, ior: 2.2, clearcoat: 1 });
+M.pearl = mat('#fbf6ee', { roughness: .12, clearcoat: 1, iridescence: .6 });
+M.petal = mat('#ffc4d2', { roughness: .5, sheen: 1, sheenColor: new THREE.Color('#ffffff'), side: THREE.DoubleSide });
+M.petal2 = mat('#fffaf0', { roughness: .5, sheen: 1, sheenColor: new THREE.Color('#ffffff'), side: THREE.DoubleSide });
+M.leaf = mat('#5f9a52', { roughness: .6, side: THREE.DoubleSide });
+const ACC_MAT = { acc_gold: 'gold', acc_gem: 'gem', acc_pearl: 'pearl', acc_petal: 'petal', acc_petal2: 'petal2', acc_leaf: 'leaf' };
+function buildCrown() {
+  const gemC = COLORS.find(x => x.id === state.color).main;
+  M.gem.color.set(gemC); M.gem.emissive = new THREE.Color(gemC).multiplyScalar(.1);
+  for (const [n, o] of Object.entries(ACC)) if (n.startsWith('crown_')) o.visible = n === 'crown_' + state.crown;
+}
+function buildJewelry() {
+  for (const [n, o] of Object.entries(ACC)) if (n.startsWith('jewel_')) o.visible = n === 'jewel_' + state.jewelry;
+}
+
+/* ---------- Orte ---------- */
+/* Orte: in Blender gebaut, werden beim ersten Aufruf nachgeladen und dann zwischengespeichert */
+const placeCache = {};
+async function loadPlaceModel(id) {
+  if (!placeCache[id]) placeCache[id] = (async () => {
+    const res = await fetch(`assets/place_${id}.json`);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const glb = toGLB(await res.json());
+    const gltf = await new Promise((ok, fail) => loader.parse(glb, 'assets/', ok, fail));
+    gltf.scene.traverse(o => {
+      if (!o.isMesh) return;
+      o.receiveShadow = true;
+      const big = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3());
+      o.castShadow = big.y > .05 && big.x < 3;
+      const m = o.material;
+      // Kulissen etwas zurücknehmen, damit die Prinzessin im Mittelpunkt bleibt
+      if (m.userData.toned) return;
+      m.userData.toned = true;   // Materialien werden von vielen Teilen geteilt: nur einmal abdunkeln
+      if (!m.emissive || m.emissive.getHex() === 0) m.color.multiplyScalar(id === 'night' ? .45 : .62);
+      if (/gold|iron/.test(m.name)) { m.envMapIntensity = 1.4; }
+      if (/marble|water|crystal/.test(m.name)) { m.roughness = Math.min(m.roughness, .12); }
+    });
+    return gltf.scene;
+  })();
+  return placeCache[id];
+}
+let placeToken = 0;
+function buildPlace() {
+  const token = ++placeToken;
+  if (placeGroup) { scene.remove(placeGroup); if (placeGroup.userData.extras) disposeTree(placeGroup.userData.extras); }
+  animated.length = 0;
+  const p = PLACES.find(x => x.id === state.place);
+  if (scene.background && scene.background.dispose) scene.background.dispose();
+  scene.background = gradientTexture(p.g);
+  scene.fog = new THREE.Fog(new THREE.Color(p.g[1]), 9, 24);
+  key.intensity = 2.4; hemi.intensity = 1; rim.color.set('#ffc6dc'); hemi.color.set('#fff1e6'); hemi.groundColor.set('#4a2a3a');
+  scene.environmentIntensity = .55;
+  const extras = new THREE.Group();
+  if (p.id === 'throne') { rim.color.set('#ffb38a'); }
+  else if (p.id === 'garden') { hemi.color.set('#e9f4ff'); hemi.groundColor.set('#55703f'); rim.color.set('#fff4c8'); }
+  else if (p.id === 'ball') { hemi.color.set('#fff0f4'); rim.color.set('#ffd0e4'); }
+  else if (p.id === 'night') {
+    const starGeo = new THREE.BufferGeometry(), arr = [];
+    for (let i = 0; i < 600; i++) {
+      const a = Math.random() * Math.PI * 2, e = Math.random() * 1.2 + .08, r = 22;
+      arr.push(Math.cos(a) * Math.cos(e) * r, Math.sin(e) * r, Math.sin(a) * Math.cos(e) * r);
+    }
+    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
+    extras.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: '#fff6d8', size: .08, fog: false })));
+    const moon = new THREE.Mesh(new THREE.SphereGeometry(.9, 32, 20), new THREE.MeshBasicMaterial({ color: '#fff3c4', fog: false }));
+    moon.position.set(-6, 8, -18); extras.add(moon);
+    for (let i = 0; i < 28; i++) {
+      const f = new THREE.Mesh(new THREE.SphereGeometry(.016, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffe58a' }));
+      const base = new THREE.Vector3((Math.random() - .5) * 4, .3 + Math.random() * 1.6, -.5 - Math.random() * 2.2);
+      f.position.copy(base); f.userData = { base, ph: Math.random() * 6.28 };
+      extras.add(f); animated.push(f);
+    }
+    key.intensity = 1.3; hemi.intensity = .7; hemi.color.set('#b8c4ff'); hemi.groundColor.set('#1a1838'); rim.color.set('#9fb4ff');
+    scene.environmentIntensity = .3;
+  }
+  const g = new THREE.Group(); g.add(extras); g.userData.extras = extras;
+  placeGroup = g; scene.add(g);
+  loadPlaceModel(p.id).then(model => { if (token === placeToken) g.add(model); })
+    .catch(err => { console.error(err); toast('Ort konnte nicht geladen werden'); });
+}
+
+function rebuild(what) {
+  if (what === 'dress' || what === 'color' || what === 'fabric') { applyDress(); buildCrown(); }
+  if (what === 'hair' || what === 'hairColor') applyHair();
+  if (what === 'crown') buildCrown();
+  if (what === 'jewelry') buildJewelry();
+  if (what === 'place') buildPlace();
+}
+buildPlace();
+
+/* ---------- Kamera-Rahmen ---------- */
+let mode = 'full';
+const camGoal = { target: new THREE.Vector3(), dist: 3 };
+let camAnim = 0;
+function frame(animate = true) {
+  const aspect = camera.aspect, tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  let target, dist;
+  if (mode === 'face') { target = new THREE.Vector3(0, headTop - .12, .03); dist = Math.max(.17 / tan, .13 / (tan * aspect)); }
+  else {
+    const h = 1.85, w = 1.55;
+    target = new THREE.Vector3(0, .86, 0);
+    dist = Math.max((h / 2) / tan, (w / 2) / (tan * aspect)) * 1.06;
+  }
+  camGoal.target.copy(target); camGoal.dist = dist;
+  if (!animate) {
+    controls.target.copy(target);
+    const dir = new THREE.Vector3(0, .12, 1).normalize();
+    camera.position.copy(target).addScaledVector(dir, dist);
+    controls.update();
+  } else camAnim = 1;
+}
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / Math.max(h, 1);
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(() => { resize(); frame(false); }).observe(stage);
+resize(); frame(false);
+
+/* ---------- Animation ---------- */
+const clock = new THREE.Clock();
+let nextBlink = 2.5, blinkT = -1;
+function tick() {
+  const dt = Math.min(clock.getDelta(), .05), t = clock.elapsedTime;
+  /* Atmen und leichtes Wiegen über die Knochen */
+  if (bones.spine_03) {
+    const br = Math.sin(t * 1.6) * .012;
+    bones.spine_03.quaternion.copy(restQ.spine_03).multiply(_q.setFromEuler(new THREE.Euler(br, 0, 0)));
+    bones.head.quaternion.copy(restQ.head).multiply(_q.setFromEuler(new THREE.Euler(Math.sin(t * .5) * .03, Math.sin(t * .37) * .06, Math.sin(t * .7) * .025)));
+    princess.rotation.y = Math.sin(t * .4) * .03;
+  }
+  animated.forEach(f => { const { base, ph } = f.userData; f.position.set(base.x + Math.sin(t * .7 + ph) * .15, base.y + Math.sin(t * 1.1 + ph) * .12, base.z); });
+  if (camAnim > 0) {
+    camAnim = Math.max(0, camAnim - dt * 2.2);
+    const k = 1 - camAnim;
+    controls.target.lerp(camGoal.target, k * .25 + .05);
+    const dir = camera.position.clone().sub(controls.target).normalize();
+    const cur = camera.position.distanceTo(controls.target);
+    camera.position.copy(controls.target).addScaledVector(dir, cur + (camGoal.dist - cur) * (k * .25 + .05));
+    if (camAnim === 0) controls.target.copy(camGoal.target);
+  }
+  controls.update();
+  renderer.render(scene, camera);
+}
+renderer.setAnimationLoop(tick);
+
+/* ---------- Oberfläche ---------- */
+const SV = (inner, vb = '0 0 48 48') => `<svg viewBox="${vb}" aria-hidden="true">${inner}</svg>`;
+const ICON = {
+  ballgown: SV('<circle cx="24" cy="8" r="4.5" fill="#f3c7aa"/><path d="M19 14h10l2 10c6 2 11 9 12 20H5c1-11 6-18 12-20z" fill="currentColor"/>'),
+  aline: SV('<circle cx="24" cy="8" r="4.5" fill="#f3c7aa"/><path d="M19.5 14h9l1.5 10 8 20H10l8-20z" fill="currentColor"/>'),
+  mermaid: SV('<circle cx="24" cy="8" r="4.5" fill="#f3c7aa"/><path d="M19.5 14h9l1 12-1.5 8c3 4 6 7 9 10H12c3-3 6-6 9-10l-1.5-8z" fill="currentColor"/>'),
+  empire: SV('<circle cx="24" cy="8" r="4.5" fill="#f3c7aa"/><path d="M19.5 14h9l.5 6c2 8 5 16 7 24H12c2-8 5-16 7-24z" fill="currentColor"/><path d="M18 20h12" stroke="#e9c46a" stroke-width="2"/>'),
+  tulle: SV('<circle cx="24" cy="8" r="4.5" fill="#f3c7aa"/><path d="M19.5 14h9l1.5 10c5 3 9 10 10 20H8c1-10 5-17 10-20z" fill="currentColor" opacity=".45"/><path d="M19.5 14h9l1.5 10 5 20H13l5-20z" fill="currentColor"/>'),
+  satin: SV('<path d="M8 12c10-6 22 6 32 0v26c-10 6-22-6-32 0z" fill="currentColor"/><path d="M12 16c8-3 16 4 24 1" stroke="#fff" stroke-opacity=".6" stroke-width="3" fill="none"/>'),
+  brocade: SV('<rect x="8" y="10" width="32" height="28" rx="3" fill="currentColor"/><path d="M24 14l3 7-3 7-3-7zM16 30c2-4 6-4 8-2 2-2 6-2 8 2" stroke="#fff" stroke-opacity=".7" stroke-width="2" fill="#fff" fill-opacity=".5"/>'),
+  velvet: SV('<path d="M8 12c10-6 22 6 32 0v26c-10 6-22-6-32 0z" fill="currentColor" opacity=".75"/><path d="M8 30c10-6 22 6 32 0v8c-10 6-22-6-32 0z" fill="currentColor"/>'),
+  summer: SV('<circle cx="24" cy="8" r="4.5" fill="#f3c7aa"/><path d="M19.5 14h9l1.5 9 6 11H12l6-11z" fill="currentColor"/><path d="M21 34v10M27 34v10" stroke="#f3c7aa" stroke-width="2.4" stroke-linecap="round"/>'),
+  long: SV('<path d="M24 6c-9 0-12 7-12 14v22h6V22h12v20h6V20c0-7-3-14-12-14z" fill="currentColor"/><circle cx="24" cy="20" r="8" fill="#f3c7aa"/><path d="M15.5 17c2-6 15-6 17 0-5-2-12-2-17 0z" fill="currentColor"/>'),
+  braid: SV('<circle cx="24" cy="18" r="10" fill="currentColor"/><circle cx="24" cy="20" r="8" fill="#f3c7aa"/><path d="M15.5 17c2-6 15-6 17 0-5-2-12-2-17 0z" fill="currentColor"/><g fill="currentColor"><ellipse cx="35" cy="28" rx="3.4" ry="4"/><ellipse cx="36" cy="35" rx="3" ry="3.6"/><ellipse cx="36.5" cy="41.5" rx="2.6" ry="3"/></g>'),
+  bun: SV('<circle cx="24" cy="9" r="6" fill="currentColor"/><circle cx="24" cy="24" r="10" fill="currentColor"/><circle cx="24" cy="26" r="8" fill="#f3c7aa"/><path d="M15.5 23c2-6 15-6 17 0-5-2-12-2-17 0z" fill="currentColor"/>'),
+  ponytail: SV('<path d="M30 12c8 2 10 12 6 30-4-8-6-16-6-22z" fill="currentColor"/><circle cx="24" cy="20" r="10" fill="currentColor"/><circle cx="24" cy="22" r="8" fill="#f3c7aa"/><path d="M15.5 19c2-6 15-6 17 0-5-2-12-2-17 0z" fill="currentColor"/>'),
+  bob: SV('<path d="M24 10c-9 0-12 7-12 13v9h24v-9c0-6-3-13-12-13z" fill="currentColor"/><circle cx="24" cy="24" r="8" fill="#f3c7aa"/><path d="M15.5 21c2-6 15-6 17 0-5-2-12-2-17 0z" fill="currentColor"/>'),
+  crown: SV('<path d="M9 34l-2-18 9 8 8-12 8 12 9-8-2 18z" fill="#e6bc55"/><rect x="9" y="34" width="30" height="5" rx="1.5" fill="#c99a33"/><circle cx="24" cy="29" r="2.6" fill="#f4a6c1"/>'),
+  tiara: SV('<path d="M6 36c6-10 30-10 36 0" fill="none" stroke="#e6bc55" stroke-width="3"/><path d="M24 14l4 13h-8z" fill="#e6bc55"/><path d="M15 22l2.5 8h-5zM33 22l2.5 8h-5z" fill="#e6bc55"/><circle cx="24" cy="24" r="3" fill="#f4a6c1"/>'),
+  flowers: SV('<g><circle cx="10" cy="26" r="5" fill="#ffd1dc"/><circle cx="19" cy="20" r="5" fill="#fff"/><circle cx="29" cy="20" r="5" fill="#f6a5c0"/><circle cx="38" cy="26" r="5" fill="#fff1b8"/></g><path d="M6 32c10-6 26-6 36 0" stroke="#5f9a52" stroke-width="3" fill="none"/>'),
+  none: SV('<circle cx="24" cy="24" r="13" fill="none" stroke="currentColor" stroke-width="3" opacity=".6"/><path d="M15 33l18-18" stroke="currentColor" stroke-width="3" opacity=".6"/>'),
+  pearls: SV('<g fill="#fbf6ee">' + Array.from({ length: 11 }, (_, i) => { const a = Math.PI * (i / 10); return `<circle cx="${(24 - Math.cos(a) * 15).toFixed(1)}" cy="${(14 + Math.sin(a) * 16).toFixed(1)}" r="3"/>`; }).join('') + '</g>'),
+  heart: SV('<path d="M9 12c2 14 28 14 30 0" fill="none" stroke="#e6bc55" stroke-width="2"/><path d="M24 40c-8-6-11-9-11-13a5 5 0 0 1 11-2 5 5 0 0 1 11 2c0 4-3 7-11 13z" fill="#d7334f"/>'),
+};
+const CATS = [
+  { id: 'dress', name: 'Kleid', items: DRESSES, pic: i => ICON[i.id] },
+  { id: 'fabric', name: 'Stoff', items: FABRICS, pic: i => ICON[i.id] },
+  { id: 'color', name: 'Farbe', items: COLORS, sw: i => `linear-gradient(135deg, ${i.main} 60%, ${i.trim} 60%)` },
+  { id: 'hair', name: 'Frisur', items: HAIRSTYLES, pic: i => ICON[i.id] },
+  { id: 'hairColor', name: 'Haarfarbe', items: HAIRCOLORS, sw: i => i.c },
+  { id: 'crown', name: 'Krone', items: CROWNS, pic: i => ICON[i.id] },
+  { id: 'jewelry', name: 'Schmuck', items: JEWELRY, pic: i => ICON[i.id] },
+  { id: 'place', name: 'Ort', items: PLACES, sw: i => `linear-gradient(180deg, ${i.g[0]}, ${i.g[1]})`, square: true },
+  { id: 'saved', name: 'Meine Outfits' },
+];
+/* Gespeicherte Outfits: liegen nur auf diesem Gerät (localStorage) */
+const SAVED_KEY = 'prinzessin-saved-v1';
+function loadSaved() { try { return JSON.parse(localStorage.getItem(SAVED_KEY) || '[]'); } catch (e) { return []; } }
+function storeSaved(list) { try { localStorage.setItem(SAVED_KEY, JSON.stringify(list)); return true; } catch (e) { return false; } }
+function snapshot() {
+  // Ein kleines Vorschaubild der aktuellen Ansicht
+  renderer.render(scene, camera);
+  const src = renderer.domElement, c = document.createElement('canvas');
+  c.width = 120; c.height = 160;
+  const g = c.getContext('2d'), ar = src.width / src.height, tw = src.height * .75;
+  g.drawImage(src, (src.width - Math.min(tw, src.width)) / 2, 0, Math.min(tw, src.width), src.height, 0, 0, 120, 160);
+  try { return c.toDataURL('image/jpeg', .72); } catch (e) { return ''; }
+}
+let activeCat = 'dress';
+try { activeCat = localStorage.getItem(KEY + '-tab') || 'dress'; } catch (e) {}
+if (!CATS.find(c => c.id === activeCat)) activeCat = 'dress';
+const tabsEl = document.getElementById('tabs'), optsEl = document.getElementById('options');
+
+function renderTabs() {
+  tabsEl.innerHTML = CATS.map(c => `<button class="tab" role="tab" id="tab-${c.id}" type="button" aria-selected="${c.id === activeCat}" data-cat="${c.id}">${c.name}</button>`).join('');
+}
+function renderOptions() {
+  const cat = CATS.find(c => c.id === activeCat);
+  optsEl.setAttribute('aria-label', cat.name);
+  if (cat.id === 'saved') {
+    const list = loadSaved();
+    optsEl.innerHTML = list.length ? list.map((o, k) => {
+      const d = DRESSES.find(x => x.id === o.state.dress), c = COLORS.find(x => x.id === o.state.color);
+      return `<div class="opt saved" role="radio" tabindex="0" id="saved-${k}" aria-checked="false" data-k="${k}">
+        ${o.thumb ? `<img class="thumb" src="${o.thumb}" alt="">` : ''}<span class="lbl">${d ? d.name : ''}<br>${c ? c.name : ''}</span>
+        <button class="del" type="button" data-del="${k}" aria-label="Outfit löschen">×</button></div>`;
+    }).join('') : '<p class="empty">Noch keine Outfits gespeichert. Tippe oben auf das Herz, um das aktuelle Outfit hier abzulegen.</p>';
+    return;
+  }
+  const dressColor = COLORS.find(x => x.id === state.color).main;
+  const hairColor = HAIRCOLORS.find(x => x.id === state.hairColor).c;
+  optsEl.innerHTML = cat.items.map(i => {
+    const tint = cat.id === 'dress' || cat.id === 'fabric' ? dressColor : cat.id === 'hair' ? hairColor : 'var(--ink-soft)';
+    const vis = cat.sw ? `<span class="sw" style="background:${cat.sw(i)};${cat.square ? 'border-radius:10px;' : ''}"></span>` : `<span class="pic" style="color:${tint}">${cat.pic(i)}</span>`;
+    return `<button class="opt" role="radio" id="opt-${cat.id}-${i.id}" type="button" aria-checked="${state[cat.id] === i.id}" data-id="${i.id}">${vis}<span class="lbl">${i.name}</span></button>`;
+  }).join('');
+}
+tabsEl.addEventListener('click', e => {
+  const b = e.target.closest('.tab'); if (!b) return;
+  activeCat = b.dataset.cat;
+  try { localStorage.setItem(KEY + '-tab', activeCat); } catch (err) {}
+  renderTabs(); renderOptions();
+  b.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+});
+optsEl.addEventListener('click', e => {
+  if (activeCat === 'saved') {
+    const list = loadSaved();
+    const del = e.target.closest('[data-del]');
+    if (del) { list.splice(+del.dataset.del, 1); storeSaved(list); renderOptions(); toast('Outfit gelöscht'); return; }
+    const t = e.target.closest('.opt'); if (!t) return;
+    const o = list[+t.dataset.k]; if (!o) return;
+    state = { ...DEFAULT, ...o.state }; save(); applyAll(); buildPlace(); toast('Outfit angezogen');
+    return;
+  }
+  const b = e.target.closest('.opt'); if (!b) return;
+  if (state[activeCat] === b.dataset.id) return;
+  state[activeCat] = b.dataset.id;
+  save(); rebuild(activeCat); renderOptions();
+});
+const pick = a => a[Math.floor(Math.random() * a.length)].id;
+document.getElementById('btnRandom').addEventListener('click', () => {
+  state = { dress: pick(DRESSES), fabric: pick(FABRICS), color: pick(COLORS), hair: pick(HAIRSTYLES), hairColor: pick(HAIRCOLORS), crown: pick(CROWNS.slice(0, 3)), jewelry: pick(JEWELRY), place: state.place };
+  save(); applyAll(); renderOptions();
+  toast('Neues Outfit');
+});
+document.getElementById('btnSave').addEventListener('click', () => {
+  const list = loadSaved();
+  list.unshift({ state: { ...state }, thumb: snapshot(), at: Date.now() });
+  if (list.length > 24) list.length = 24;
+  if (!storeSaved(list)) { list.forEach(o => { o.thumb = ''; }); if (!storeSaved(list)) { toast('Speichern ist auf diesem Gerät nicht möglich'); return; } }
+  toast('Outfit gespeichert');
+  if (activeCat === 'saved') renderOptions();
+});
+const btnFace = document.getElementById('btnFace');
+btnFace.addEventListener('click', () => {
+  mode = mode === 'face' ? 'full' : 'face';
+  btnFace.setAttribute('aria-pressed', mode === 'face');
+  btnFace.setAttribute('aria-label', mode === 'face' ? 'Ganze Figur zeigen' : 'Nahaufnahme Gesicht');
+  frame(true);
+});
+const btnSpin = document.getElementById('btnSpin');
+btnSpin.addEventListener('click', () => {
+  controls.autoRotate = !controls.autoRotate;
+  btnSpin.setAttribute('aria-pressed', controls.autoRotate);
+});
+renderer.domElement.addEventListener('dblclick', () => { mode = 'full'; btnFace.setAttribute('aria-pressed', 'false'); frame(true); });
+let toastTimer;
+function toast(msg) {
+  const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1400);
+}
+const hint = document.getElementById('hint');
+controls.addEventListener('start', () => { hint.style.opacity = '0'; });
+setTimeout(() => { hint.style.opacity = '0'; }, 6000);
+renderTabs(); renderOptions();
+/* Offline-Modus: nur auf eigenem Hosting (z. B. GitHub Pages). In Artifacts schlägt das still fehl. */
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && !/claude\.ai|claudeusercontent/.test(location.hostname)) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+
+</body>
+</html>
