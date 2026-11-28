@@ -64,6 +64,7 @@ Danach wird `prototype-v2/index.html` zusammen mit allen Dateien unter `assets/`
 - **Arme:** Die Figur steht in der Ruhe in A-Pose. Die Arme werden im Browser per `aim()` auf die Knochen gedreht, sodass die Hände gefaltet vor der Taille liegen.
 - **Mieder:** Eine einfache Kopie der Körperoberfläche ergab einen unruhigen Rand und eine sichtbare Brustform. Besser funktioniert eine Hülle pro Höhenschicht, mit gleitendem Maximum und anschließendem Glätten.
 - **Augen:** Die Augentextur hat Alpha für die Hornhaut. Ohne `alphaTest` wirken die Augen weiß.
+- **Laden im Artifact:** Der Viewer blockiert `fetch` auf `data:`-Adressen. Darum dekodiert die Seite den eingebetteten Puffer selbst und setzt im Speicher ein GLB zusammen (`toGLB()` in `prototype-v2/index.html`). Tests laufen deshalb mit einem nachgestellten CSP-Header `connect-src 'self'`.
 - **Tests:** Playwright mit SwiftShader im emulierten Pixel 7. Das Laden dauert dort rund 30 Sekunden, auf echten Geräten deutlich weniger.
 
 ## Offene Punkte (Auswahl für die nächsten Schritte)

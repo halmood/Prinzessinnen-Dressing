@@ -305,7 +305,41 @@ const M = {
 
 const loader = new GLTFLoader();
 const loadEl = document.getElementById('loading'), barEl = document.getElementById('bar');
-loader.load('assets/princess.json', gltf => {
+/* Artifacts erlauben keine data:-Abrufe. Darum wird der eingebettete Puffer hier selbst
+   dekodiert und mit dem JSON zu einem GLB im Speicher zusammengesetzt. */
+function toGLB(json) {
+  const b64 = json.buffers[0].uri.split(',')[1];
+  const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  delete json.buffers[0].uri;
+  let js = new TextEncoder().encode(JSON.stringify(json));
+  const pad = (n) => (4 - n % 4) % 4;
+  const jsLen = js.length + pad(js.length), binLen = bin.length + pad(bin.length);
+  const out = new Uint8Array(12 + 8 + jsLen + 8 + binLen);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, out.length, true);
+  dv.setUint32(12, jsLen, true); dv.setUint32(16, 0x4E4F534A, true);
+  out.set(js, 20); out.fill(0x20, 20 + js.length, 20 + jsLen);
+  const o = 20 + jsLen;
+  dv.setUint32(o, binLen, true); dv.setUint32(o + 4, 0x004E4942, true);
+  out.set(bin, o + 8);
+  return out.buffer;
+}
+async function loadPrincess() {
+  const res = await fetch('assets/princess.json');
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const total = +res.headers.get('content-length') || 0;
+  const reader = res.body.getReader(); const chunks = []; let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read(); if (done) break;
+    chunks.push(value); got += value.length;
+    if (total) barEl.style.width = Math.round(got / total * 90) + '%';
+  }
+  const text = new TextDecoder().decode(await new Blob(chunks).arrayBuffer());
+  const glb = toGLB(JSON.parse(text));
+  barEl.style.width = '95%';
+  return new Promise((ok, fail) => loader.parse(glb, 'assets/', ok, fail));
+}
+loadPrincess().then(gltf => {
   const root = gltf.scene;
   root.traverse(o => {
     if (o.isBone) { bones[o.name] = o; restQ[o.name] = o.quaternion.clone(); }
@@ -342,9 +376,7 @@ loader.load('assets/princess.json', gltf => {
   applyAll();
   loadEl.hidden = true;
   frame(false);
-}, ev => {
-  if (ev.total) barEl.style.width = Math.round(ev.loaded / ev.total * 100) + '%';
-}, err => {
+}).catch(err => {
   loadEl.querySelector('p').textContent = 'Die Figur konnte nicht geladen werden. Bitte Seite neu laden.';
   console.error(err);
 });
