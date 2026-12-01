@@ -17,7 +17,7 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 
 # ---------- Grundfigur ----------
 info = HumanService._create_default_human_info_dict()
-info["phenotype"].update(gender=0.0, age=0.40, muscle=0.3, weight=0.38, proportions=1.0, height=0.6, cupsize=0.42, firmness=0.6)
+info["phenotype"].update(gender=0.0, age=0.30, muscle=0.3, weight=0.38, proportions=1.0, height=0.6, cupsize=0.42, firmness=0.6)
 info["phenotype"]["race"] = {"asian": 0.1, "caucasian": 0.9, "african": 0.0}
 info.update(rig="game_engine", eyes="high-poly/high-poly.mhclo", eyebrows="eyebrow001/eyebrow001.mhclo",
             eyelashes="eyelashes01/eyelashes01.mhclo", hair="",
@@ -50,10 +50,47 @@ for h in HAIRS:
 for img in bpy.data.images:
     if img.name.startswith("brown_eye"):
         img.filepath = img.filepath.replace("brown_eye.png", "blue_eye.png"); img.reload()
+# Gesichtsbewegungen (MPFB-Expression-Units, CC0) als spätere Morph-Targets laden
+from bl_ext.user_default.mpfb.services.targetservice import TargetService
+EXPR = ["eye-left-closure", "eye-right-closure", "eye-left-opened-up", "eye-right-opened-up", "eye-left-slit", "eye-right-slit",
+        "eyebrows-left-up", "eyebrows-right-up", "eyebrows-left-inner-up", "eyebrows-right-inner-up",
+        "eyebrows-left-down", "eyebrows-right-down", "mouth-corner-puller", "mouth-upward-retraction",
+        "mouth-open", "mouth-elevation", "mouth-pursing", "mouth-depression"]
+EXPR_DIR = os.path.join(os.path.dirname(AssetService.find_asset_absolute_path("long01/long01.mhclo", asset_subdir="hair")), "..", "..")
+import glob
+for e in EXPR:
+    hits = glob.glob(os.path.expanduser("~/.config/blender/5.3/extensions/user_default/mpfb/data/targets/expression/units/caucasian/" + e + ".target.gz"))
+    TargetService.load_target(body, hits[0], weight=0.0, name="x_" + e)
+
 ExportService.bake_modifiers_remove_helpers(body, bake_masks=True, bake_subdiv=False, remove_helpers=True)
-# Formschlüssel (Shape Keys) einbacken, damit das GLB schlank bleibt
+import numpy as np
+def flatten_keep_expressions(o):
+    """Alle Körperform-Regler einbacken, nur die x_-Gesichtsbewegungen als relative Shape Keys behalten."""
+    kbs = o.data.shape_keys.key_blocks
+    n = len(o.data.vertices)
+    keep = {}
+    for kb in kbs:
+        if kb.name.startswith("x_"):
+            kb.value = 0.0
+    bpy.context.view_layer.objects.active = o
+    o.shape_key_add(name="final", from_mix=True)
+    F = np.empty(n * 3, dtype=np.float32); kbs["final"].data.foreach_get("co", F)
+    for kb in kbs:
+        if kb.name.startswith("x_"):
+            a = np.empty(n * 3, dtype=np.float32); kb.data.foreach_get("co", a)
+            b = np.empty(n * 3, dtype=np.float32); kb.relative_key.data.foreach_get("co", b)
+            keep[kb.name] = a - b
+    o.shape_key_clear()
+    o.data.vertices.foreach_set("co", F); o.data.update()
+    o.shape_key_add(name="Basis", from_mix=False)
+    for name, d in keep.items():
+        k = o.shape_key_add(name=name, from_mix=False); k.data.foreach_set("co", F + d); k.value = 0.0
+    return keep
+EXPR_DELTAS = flatten_keep_expressions(body)
+
+# Übrige Formschlüssel (Shape Keys) einbacken, damit die Datei schlank bleibt
 for o in list(bpy.data.objects):
-    if o.type == 'MESH' and o.data.shape_keys:
+    if o.type == 'MESH' and o.data.shape_keys and o != body:
         bpy.context.view_layer.objects.active = o
         o.shape_key_add(name="final", from_mix=True)
         for kb in list(o.data.shape_keys.key_blocks):
@@ -74,8 +111,7 @@ for o in bpy.data.objects:
 
 # ---------- Lippen- und Wangenfarbe direkt in die Hauttextur malen ----------
 import numpy as np
-def paint_makeup():
-    skin = [i for i in bpy.data.images if "female" in i.name][0]
+def paint_makeup(skin):
     W, Hh = skin.size
     px = np.empty(W * Hh * 4, dtype=np.float32); skin.pixels.foreach_get(px); px = px.reshape(Hh, W, 4)
     me = body.data; uvl = me.uv_layers.active.data
@@ -122,7 +158,32 @@ def paint_makeup():
         g = np.exp(-(((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * r * r))).astype(np.float32)[..., None] * .16
         px[..., :3] = px[..., :3] * (1 - g) + np.array([.95, .55, .58], dtype=np.float32) * g
     skin.pixels.foreach_set(px.ravel()); skin.update()
-paint_makeup()
+SKIN_MAIN = [i for i in bpy.data.images if "female" in i.name][0]
+paint_makeup(SKIN_MAIN)
+# Weitere Hauttöne (gleiche UVs) und Augenfarben als eigene Dateien für den Browser
+SKDIR = os.path.expanduser("~/.config/blender/5.3/extensions/.user/user_default/mpfb/data/skins")
+EXTRA_IMG = {}
+for key, sub in (("skin_medium", "young_asian_female"), ("skin_dark", "young_african_female")):
+    f = sorted(glob.glob(os.path.join(SKDIR, sub, "*diffuse*.png")))[0]
+    im = bpy.data.images.load(f); paint_makeup(im); EXTRA_IMG[key] = im
+EYDIR = os.path.expanduser("~/.config/blender/5.3/extensions/.user/user_default/mpfb/data/eyes/materials")
+for c in ("blue", "green", "brown", "grey"):
+    EXTRA_IMG["eye_" + c] = bpy.data.images.load(os.path.join(EYDIR, c + "_eye.png"))
+
+# Wimpern und Brauen folgen den Gesichtsbewegungen des nächstgelegenen Hautpunkts
+from mathutils.kdtree import KDTree
+bco = [body.matrix_world @ v.co for v in body.data.vertices]
+kd = KDTree(len(bco))
+for i, c in enumerate(bco): kd.insert(c, i)
+kd.balance()
+for pname in ("eyelashes", "eyebrows"):
+    po = bpy.data.objects[pname]
+    idx = [kd.find(po.matrix_world @ v.co)[1] for v in po.data.vertices]
+    base = np.array([v.co[:] for v in po.data.vertices], dtype=np.float32).ravel()
+    if not po.data.shape_keys: po.shape_key_add(name="Basis", from_mix=False)
+    for name, d in EXPR_DELTAS.items():
+        d3 = d.reshape(-1, 3)[idx].ravel()
+        k = po.shape_key_add(name=name, from_mix=False); k.data.foreach_set("co", base + d3); k.value = 0.0
 
 # ---------- Maße am Skelett ablesen ----------
 bones = rig.data.bones
@@ -177,6 +238,13 @@ M_SHOE = new_mat("shoe", (1, 1, 1), 0.35)
 M_LACE = new_mat("dress_lace", (1, 1, 1), 0.6)
 M_EMB = new_mat("dress_embroidery", (1, .8, .4), 0.3, 1.0)
 M_TULLE = new_mat("dress_tulle", (1, 1, 1), 0.6)
+M_GOLD = new_mat("acc_gold", (1.0, .78, .34), .22, 1.0)
+M_GEM = new_mat("acc_gem", (.9, .3, .5), .05)
+M_PEARL = new_mat("acc_pearl", (.97, .95, .9), .2)
+M_PETAL = new_mat("acc_petal", (1, .75, .82), .5)
+M_PETAL2 = new_mat("acc_petal2", (1, 1, .97), .5)
+M_LEAF = new_mat("acc_leaf", (.3, .55, .25), .6)
+
 
 def copy_region(src, name, keep, offset, mat, solid=0.0):
     """Kopiert einen Bereich des Körpers (behält UVs und Skin-Gewichte) und schiebt ihn nach außen."""
@@ -508,90 +576,12 @@ def puff(name, side, mat, kind="puff"):
     ob.parent = rig; am = ob.modifiers.new("Armature", 'ARMATURE'); am.object = rig
     return ob
 
-knee_z = bpos("calf_l").z
-SASH = lambda n, t=.008: band(n, WAIST_Z + 0.02, WAIST_RX + .016, WAIST_RY + .016, t, M_TRIM)
-DRESSES = {}
-
-# Ballkleid: Reifrock -> Unterrock (simuliert) -> offener Überrock (simuliert)
-BG = [(0, .58), (.25, .53), (.55, .39), (.85, .2), (1, .14)]
-pc = collider(BG)
-under = cloth_skirt("dress_ballgown_under", BG, M_UNDER, slack=1.12, colliders=[pc])
-pc2 = collider([(h, r * 1.07) for h, r in BG])
-remove(pc)
-over = cloth_skirt("dress_ballgown_over", [(h, r * 1.07) for h, r in BG], M_MAIN, slack=1.12, gap=1.1, colliders=[pc2])
-remove(pc2)
-DRESSES["ballgown"] = [bodice("dress_ballgown_bodice"), under, over, SASH("dress_ballgown_sash"),
-    puff("dress_ballgown_puffL", "l", M_MAIN), puff("dress_ballgown_puffR", "r", M_MAIN)]
-
-# A-Linie: schmaler Reifrock, fließender Stoff
-AL = [(0, .42), (.3, .34), (.7, .21), (1, .14)]
-pc = collider(AL)
-DRESSES["aline"] = [bodice("dress_aline_bodice", embroidery=False),
-    cloth_skirt("dress_aline_skirt", AL, M_MAIN, slack=1.16, colliders=[pc], bending=.25),
-    SASH("dress_aline_sash", .007),
-    puff("dress_aline_offL", "l", M_MAIN, "off"), puff("dress_aline_offR", "r", M_MAIN, "off")]
-remove(pc)
-
-# Meerjungfrau: fällt eng über die Beine, unten ausgestellt
-body.modifiers.new("col", 'COLLISION'); body.collision.thickness_outer = 0.006
-MM = [(0, .36), (.12, .26), (.3, .155), (.45, .15), (.7, .165), (1, .145)]
-pc = collider([(h, r if h < .2 else r * .93) for h, r in MM])
-DRESSES["mermaid"] = [bodice("dress_mermaid_bodice", lace=False),
-    puff("dress_mermaid_offL", "l", M_MAIN, "off"), puff("dress_mermaid_offR", "r", M_MAIN, "off"),
-    cloth_skirt("dress_mermaid_skirt", MM, M_MAIN, slack=1.06, colliders=[pc], bending=.6, mass=.35),
-    SASH("dress_mermaid_sash", .006)]
-remove(pc)
-
-# Sommerkleid: knielang, leicht
-SU = [(0, .30), (.4, .23), (1, .14)]
-pc = collider(SU, lift=knee_z - 0.06)
-DRESSES["summer"] = [bodice("dress_summer_bodice", embroidery=False),
-    cloth_skirt("dress_summer_skirt", SU, M_MAIN, slack=1.2, lift=knee_z - 0.06, colliders=[pc], bending=.2, mass=.18),
-    SASH("dress_summer_sash", .007),
-    puff("dress_summer_puffL", "l", M_MAIN), puff("dress_summer_puffR", "r", M_MAIN)]
-remove(pc)
-
-# Empire: Taille direkt unter der Brust, fließender Chiffon bis zum Boden
-UB = ua_l.z - 0.15
-erx, ery = ring_radius(UB)
-EM = [(0, .36), (.5, .24), (1, .16)]
-DRESSES["empire"] = [bodice("dress_empire_bodice", zb=UB - .02, embroidery=False),
-    cloth_skirt("dress_empire_skirt", EM, M_MAIN, slack=1.18, ztop=UB + .01, ellipse=(erx + .014, ery + .014),
-                colliders=[], bending=.15, mass=.15),
-    band("dress_empire_sash", UB + .012, erx + .018, ery + .018, .006, M_TRIM, bone="spine_02"),
-    puff("dress_empire_puffL", "l", M_MAIN), puff("dress_empire_puffR", "r", M_MAIN)]
-
-# Tüllkleid: Satin-Unterrock und darüber eine durchscheinende Tülllage
-TU = [(0, .5), (.3, .44), (.65, .3), (.9, .17), (1, .14)]
-pc = collider(TU)
-tul_under = skirt("dress_tulle_under", TU, 10, .03, M_MAIN)
-pc2 = collider([(h, r * 1.05) for h, r in TU])
-remove(pc)
-DRESSES["tulle"] = [bodice("dress_tulle_bodice", lace=False), tul_under,
-    cloth_skirt("dress_tulle_layer", [(h, r * 1.05) for h, r in TU], M_TULLE, slack=1.22, colliders=[pc2], bending=.05, mass=.08),
-    SASH("dress_tulle_sash", .006),
-    puff("dress_tulle_offL", "l", M_TULLE, "off"), puff("dress_tulle_offR", "r", M_TULLE, "off")]
-remove(pc2)
-remove(FLOOR)
-body.modifiers.remove(body.modifiers["col"])
-
-# Schuhe (Ballerinas): Kopie der Füße unterhalb des Knöchels
-ankle = bpos("foot_l").z
-copy_region(body, "shoes", lambda co, ws: bone_w(ws, "foot_l", "foot_r", "ball_l", "ball_r") > 0.4 and co.z < ankle - 0.02, lambda co: 0.004, M_SHOE)
-
-# ---------- Kronen (am Kopfknochen) ----------
-M_GOLD = new_mat("acc_gold", (1.0, .78, .34), .22, 1.0)
-M_GEM = new_mat("acc_gem", (.9, .3, .5), .05)
-M_PEARL = new_mat("acc_pearl", (.97, .95, .9), .2)
-M_PETAL = new_mat("acc_petal", (1, .75, .82), .5)
-M_PETAL2 = new_mat("acc_petal2", (1, 1, .97), .5)
-M_LEAF = new_mat("acc_leaf", (.3, .55, .25), .6)
-
 def rigid(ob, bone):
     for p in ob.data.polygons: p.use_smooth = True
     g = ob.vertex_groups.new(name=bone); g.add(range(len(ob.data.vertices)), 1.0, 'REPLACE')
     ob.parent = rig; am = ob.modifiers.new("Armature", 'ARMATURE'); am.object = rig
     return ob
+
 
 def join(obs, name):
     bpy.ops.object.select_all(action='DESELECT')
@@ -601,11 +591,305 @@ def join(obs, name):
     ob = bpy.context.active_object; ob.name = name
     return ob
 
+
 def sphere(loc, r, mat, scale=(1, 1, 1), seg=16):
     bpy.ops.mesh.primitive_uv_sphere_add(segments=seg, ring_count=seg // 2, radius=r, location=loc)
     o = bpy.context.active_object; o.scale = scale; o.data.materials.append(mat)
     bpy.ops.object.transform_apply(scale=True)
     return o
+
+
+knee_z = bpos("calf_l").z
+M_BOW = new_mat("dress_bow", (1, 1, 1), .45)
+M_GLITTER = new_mat("dress_glitter", (1, 1, 1), .5)
+
+def prof_r(profile, hfrac):
+    for k in range(len(profile) - 1):
+        (h0, r0), (h1, r1) = profile[k], profile[k + 1]
+        if h0 <= hfrac <= h1:
+            u = (hfrac - h0) / (h1 - h0); u = u * u * (3 - 2 * u)
+            return r0 + (r1 - r0) * u
+    return profile[-1][1] if hfrac > profile[-1][0] else profile[0][1]
+
+def soft_skirt(name, profile, mat, folds=9, amp=.035, gap=0.0, lift=0.0, ztop=None, ellipse=None,
+               hem_lift=None, train=0.0, n_ang=160, n_h=56, solid=.003, bone="pelvis"):
+    """Glatter, weich fallender Rock: wenige große Falten, die erst nach unten hin entstehen.
+    hem_lift(a) hebt den Saum an einzelnen Stellen an (Raffungen), train verlängert hinten (Schleppe)."""
+    ztop = ztop if ztop is not None else WAIST_Z + 0.025
+    zbot = 0.012 + lift
+    ex, ey = ellipse if ellipse else (WAIST_RX + 0.012, WAIST_RY + 0.012)
+    bm = bmesh.new(); uvl = bm.loops.layers.uv.new("UVMap")
+    a0, a1 = (gap / 2, 2 * math.pi - gap / 2)
+    cnt = n_ang if gap == 0 else n_ang + 1
+    rows = []
+    for j in range(n_h + 1):
+        t = j / n_h
+        row = []
+        for i in range(cnt):
+            a = a0 + (a1 - a0) * i / n_ang
+            back = max(0.0, -math.cos(a)) ** 2            # 1 hinten, 0 vorne
+            hl = hem_lift(a) if hem_lift else 0.0
+            zb = zbot + hl
+            z = ztop + (zb - ztop) * t
+            hfrac = (z - zbot) / (ztop - zbot)
+            r = prof_r(profile, max(0, min(1, hfrac)))
+            r *= 1 + train * back * t ** 2
+            # Falten: sanft, groß, nach unten stärker; zusätzlich Schwung an den Raffpunkten
+            ft = t ** 1.6
+            f = 1 + amp * ft * (0.8 * math.sin(folds * a) + 0.2 * math.sin(folds * 2 * a + 1.3))
+            if hem_lift: f *= 1 - 0.25 * hl * ft
+            blend = min(1, t * 5)
+            rx = (ex * (1 - blend) + r * blend) * f
+            ry = (ey * (1 - blend) + r * blend) * f
+            zz = z
+            if train and t > .85:   # Schleppe liegt am Boden auf
+                zz = max(0.006, z - train * back * (t - .85) * .3)
+            row.append(bm.verts.new((math.sin(a) * rx, -math.cos(a) * ry, zz)))
+        rows.append(row)
+    for j in range(n_h):
+        for i in range(n_ang):
+            i2 = (i + 1) % n_ang if gap == 0 else i + 1
+            f = bm.faces.new((rows[j][i], rows[j][i2], rows[j + 1][i2], rows[j + 1][i]))
+            for loop, (uu, vv) in zip(f.loops, ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))):
+                loop[uvl].uv = (uu / n_ang * 6, vv / n_h * 3)
+    ob = mesh_from_bm(bm, name, mat)
+    finish_skirt(ob, solid=False, bone=bone)
+    if solid:
+        sm = ob.modifiers.new("solid", 'SOLIDIFY'); sm.thickness = solid
+    return ob
+
+def ruffle(name, profile, hfrac, mat, height=.06, waves=38, amp=.008, out=.008, lift=0.0, ztop=None, bone="pelvis", flare=.02):
+    """Gekräuselte Rüsche rund um den Rock auf einer bestimmten Höhe."""
+    ztop = ztop if ztop is not None else WAIST_Z + 0.025
+    zbot = 0.012 + lift
+    z0 = zbot + hfrac * (ztop - zbot)
+    n = 240
+    bm = bmesh.new(); uvl = bm.loops.layers.uv.new("UVMap")
+    rows = []
+    for j in range(5):
+        v = j / 4
+        z = z0 + height * (1 - v) - height
+        r0 = prof_r(profile, max(0, min(1, (z - zbot) / (ztop - zbot)))) + out + flare * v ** 2
+        rows.append([bm.verts.new((math.sin(a) * r0 * (1 + amp / r0 * v * math.sin(waves * a)),
+                                   -math.cos(a) * r0 * (1 + amp / r0 * v * math.sin(waves * a)), z + height))
+                     for a in [2 * math.pi * i / n for i in range(n)]])
+    for j in range(4):
+        for i in range(n):
+            i2 = (i + 1) % n
+            f = bm.faces.new((rows[j][i], rows[j][i2], rows[j + 1][i2], rows[j + 1][i]))
+            for loop, (uu, vv) in zip(f.loops, ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))):
+                loop[uvl].uv = (uu / n * 20, vv / 4)
+    ob = mesh_from_bm(bm, name, mat)
+    finish_skirt(ob, solid=False, bone=bone)
+    return ob
+
+def bow(name, loc, normal, size, mat, bone="pelvis"):
+    """Schleife: zwei Schlaufen, Knoten und zwei Bänder."""
+    q = normal.to_track_quat('Z', 'Y')
+    parts = []
+    for sx in (-1, 1):
+        bpy.ops.mesh.primitive_torus_add(major_radius=size * .55, minor_radius=size * .17, major_segments=24, minor_segments=8)
+        lp = bpy.context.active_object
+        lp.scale = (1, .45, 1); lp.location = (sx * size * .55, 0, 0); lp.rotation_euler = (0, sx * .25, 0)
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        parts.append(lp)
+        bpy.ops.mesh.primitive_cube_add(size=1)
+        tl = bpy.context.active_object
+        tl.scale = (size * .28, size * .05, size * 1.3); tl.location = (sx * size * .3, 0, -size * .8); tl.rotation_euler = (0, sx * .35, 0)
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        sub = tl.modifiers.new("s", 'SUBSURF'); sub.levels = 1; apply_all(tl)
+        parts.append(tl)
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=size * .22, segments=16, ring_count=8)
+    parts.append(bpy.context.active_object)
+    o = join(parts, name)
+    o.data.materials.clear(); o.data.materials.append(mat)
+    o.rotation_mode = 'QUATERNION'
+    o.rotation_quaternion = q @ Vector((1, 0, 0)).rotation_difference(Vector((1, 0, 0))) if False else q
+    o.location = loc
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.transform_apply(location=True, rotation=True)
+    return rigid(o, bone)
+
+def apply_all(o):
+    bpy.context.view_layer.objects.active = o
+    for m in list(o.modifiers): bpy.ops.object.modifier_apply(modifier=m.name)
+    return o
+
+def rose_at(name, loc, normal, size, mat, bone="pelvis"):
+    q = normal.to_track_quat('Z', 'Y'); parts = []
+    for (r_p, sz, h) in [(1.0, .55, 0), (.73, .7, .23), (.5, .85, .42), (.27, 1.2, .58)]:
+        cup = sphere((0, 0, 0), size * r_p, mat, scale=(1, 1, sz), seg=14)
+        for v in cup.data.vertices:
+            ang = math.atan2(v.co.y, v.co.x); v.co.x *= 1 + .12 * math.sin(5 * ang); v.co.y *= 1 + .12 * math.sin(5 * ang)
+        cup.location = (0, 0, size * h); parts.append(cup)
+    for sx in (-1, 1):
+        lf = sphere((sx * size * 1.1, 0, -size * .2), size * .8, M_LEAF, scale=(1.5, .7, .3), seg=8); parts.append(lf)
+    o = join(parts, name)
+    o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = q; o.location = loc
+    bpy.context.view_layer.objects.active = o; bpy.ops.object.transform_apply(location=True, rotation=True)
+    return rigid(o, bone)
+
+def pearl_strand(name, pts, r=.004, step=.011, bone="pelvis"):
+    out, acc, last = [], 0.0, None
+    for p in pts:
+        if last is None or (p - last).length >= step:
+            out.append(sphere(p, r, M_PEARL, seg=8)); last = p
+    return rigid(join(out, name), bone)
+
+def skirt_point(profile, a, hfrac, off=.01, lift=0.0, ztop=None, fold=(9, .035)):
+    ztop = ztop if ztop is not None else WAIST_Z + 0.025
+    zbot = 0.012 + lift
+    z = zbot + hfrac * (ztop - zbot)
+    t = 1 - hfrac
+    r = prof_r(profile, hfrac) * (1 + fold[1] * t ** 1.6 * .8 * math.sin(fold[0] * a)) + off
+    n = Vector((math.sin(a), -math.cos(a), .25)).normalized()
+    return Vector((math.sin(a) * r, -math.cos(a) * r, z)), n
+
+def cape(name, mat):
+    """Umhang: von den Schultern nach hinten bis zum Boden, weich gewellt."""
+    sh_l, sh_r = bpos("upperarm_l"), bpos("upperarm_r")
+    back_y = max(v.y for v in verts if abs(v.z - sh_l.z) < .02 and abs(v.x) < .12) + .02
+    nu, nv = 40, 50
+    bm = bmesh.new(); uvl = bm.loops.layers.uv.new("UVMap"); g = []
+    for j in range(nv + 1):
+        v = j / nv; row = []
+        for i in range(nu + 1):
+            u = i / nu * 2 - 1
+            w = .17 + .45 * v ** .8
+            x = u * w
+            z = (sh_l.z + .01) * (1 - v) + .012 * v
+            y = back_y + .05 * v + .38 * v ** 1.5 + .05 * (u * u) * (1 - v) - .02 * (1 - u * u) * (1 - v) ** 3
+            y += .025 * v * math.sin(u * 7 * math.pi / 2 + 1)
+            if v > .92: y += (v - .92) * 1.2   # liegt hinten auf dem Boden auf
+            row.append(bm.verts.new((x, y, max(.008, z))))
+        g.append(row)
+    for j in range(nv):
+        for i in range(nu):
+            f = bm.faces.new((g[j][i], g[j][i + 1], g[j + 1][i + 1], g[j + 1][i]))
+            for loop, (uu, vv) in zip(f.loops, ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))):
+                loop[uvl].uv = (uu / nu * 3, vv / nv * 4)
+    ob = mesh_from_bm(bm, name, mat)
+    gs = ob.vertex_groups.new(name="spine_03"); gp = ob.vertex_groups.new(name="pelvis")
+    for vtx in ob.data.vertices:
+        w = max(0.0, min(1.0, (vtx.co.z - WAIST_Z) / (sh_l.z - WAIST_Z)))
+        gs.add([vtx.index], w, 'REPLACE'); gp.add([vtx.index], 1 - w, 'REPLACE')
+    ob.parent = rig; am = ob.modifiers.new("Armature", 'ARMATURE'); am.object = rig
+    # Goldene Spange vorne an den Schultern
+    for sx in (-1, 1):
+        rigid(sphere((sx * .13, back_y - .07, sh_l.z + .01), .012, M_GOLD, seg=12), "spine_03").name = name + ("_clasp%d" % (sx + 1))
+    return ob
+
+def waist_pearls(name, z=None, rx=None, ry=None, bone="spine_01"):
+    z = z if z is not None else WAIST_Z + .02
+    rx = rx or WAIST_RX + .02; ry = ry or WAIST_RY + .02
+    pts = [Vector((math.sin(a) * rx, -math.cos(a) * ry, z - .004)) for a in [2 * math.pi * k / 90 for k in range(90)]]
+    return pearl_strand(name, pts, r=.0042, step=.0095, bone=bone)
+
+SASH = lambda n, t=.008: band(n, WAIST_Z + 0.02, WAIST_RX + .016, WAIST_RY + .016, t, M_TRIM)
+DRESSES = {}
+
+# ---- Ballkleid: Unterrock mit drei Rüschen, gerafter Überrock mit Schleifen und Rosen, Schleppe ----
+BG = [(0, .6), (.22, .56), (.5, .43), (.8, .23), (1, .14)]
+SW = lambda a: .11 * abs(math.sin(3 * (a - math.pi))) ** 1.5 if abs(math.cos(a)) < .999 else 0
+L = []
+L.append(bodice("dress_ballgown_bodice"))
+L.append(soft_skirt("dress_ballgown_under", BG, M_GLITTER, folds=10, amp=.03))
+for k, hf in enumerate((.03, .12, .21)):
+    L.append(ruffle("dress_ballgown_ruffle%d" % k, BG, hf, M_UNDER, height=.075, out=.012 + k * .002))
+OV = [(h, r * 1.06 + .01) for h, r in BG]
+L.append(soft_skirt("dress_ballgown_over", OV, M_MAIN, folds=8, amp=.045, gap=1.05, hem_lift=SW, train=.35))
+for k in range(6):
+    a = .525 + (2 * math.pi - 1.05) * (k + .5) / 6
+    lift = SW(a)
+    hf = (lift + .05) / (WAIST_Z + .025 - .012)
+    p, n = skirt_point(OV, a, min(.9, hf + .06), off=.02)
+    L.append(bow("dress_ballgown_bow%d" % k, p, n, .05, M_BOW))
+    p2, n2 = skirt_point(OV, a, min(.9, hf + .14), off=.02)
+    L.append(rose_at("dress_ballgown_rose%d" % k, p2, n2, .022, M_PETAL))
+L.append(SASH("dress_ballgown_sash"))
+L.append(waist_pearls("dress_ballgown_pearls"))
+p, n = Vector((0, -(WAIST_RY + .03), WAIST_Z + .02)), Vector((0, -1, .1)).normalized()
+L.append(bow("dress_ballgown_frontbow", p, n, .035, M_BOW, bone="spine_01"))
+L += [puff("dress_ballgown_puffL", "l", M_MAIN), puff("dress_ballgown_puffR", "r", M_MAIN)]
+DRESSES["ballgown"] = L
+
+# ---- A-Linie: glatter Satin, Saumrüsche, Rosenranke am Saum, große Schleife hinten ----
+AL = [(0, .44), (.3, .36), (.7, .22), (1, .14)]
+L = [bodice("dress_aline_bodice", embroidery=False),
+     soft_skirt("dress_aline_skirt", AL, M_MAIN, folds=8, amp=.04),
+     ruffle("dress_aline_ruffle", AL, .02, M_UNDER, height=.07, out=.012),
+     SASH("dress_aline_sash", .007),
+     puff("dress_aline_offL", "l", M_MAIN, "off"), puff("dress_aline_offR", "r", M_MAIN, "off")]
+for k in range(14):
+    a = 2 * math.pi * k / 14 + .2
+    p, n = skirt_point(AL, a, .17 + .05 * math.sin(a * 3), off=.012, fold=(8, .04))
+    L.append(rose_at("dress_aline_rose%d" % k, p, n, .018, M_PETAL if k % 2 else M_PETAL2))
+p, n = Vector((0, WAIST_RY + .03, WAIST_Z + .02)), Vector((0, 1, .1)).normalized()
+L.append(bow("dress_aline_backbow", p, n, .07, M_BOW, bone="spine_01"))
+DRESSES["aline"] = L
+
+# ---- Meerjungfrau: eng, unten zwei Lagen Glitzer-Tüll, Perlenstränge ----
+MM = [(0, .4), (.12, .3), (.3, .205), (.45, .195), (.7, .19), (.88, .17), (1, .145)]
+L = [bodice("dress_mermaid_bodice", lace=False),
+     soft_skirt("dress_mermaid_skirt", MM, M_MAIN, folds=7, amp=.03),
+     ruffle("dress_mermaid_tulle1", MM, .17, M_GLITTER, height=.14, waves=28, amp=.012, out=.008, flare=.05),
+     ruffle("dress_mermaid_tulle2", MM, .08, M_GLITTER, height=.12, waves=32, amp=.012, out=.02, flare=.07),
+     SASH("dress_mermaid_sash", .006),
+     puff("dress_mermaid_offL", "l", M_MAIN, "off"), puff("dress_mermaid_offR", "r", M_MAIN, "off")]
+for side in (-1, 1):
+    pts = [skirt_point(MM, side * (.25 + .5 * t), .95 - .6 * t, off=.006, fold=(7, .03))[0] for t in [k / 60 for k in range(61)]]
+    L.append(pearl_strand("dress_mermaid_pearls%d" % (side + 1), pts))
+DRESSES["mermaid"] = L
+
+# ---- Empire: Taille unter der Brust, fließender Chiffon, Umhang, Schleife mit Blüten ----
+UB = ua_l.z - 0.15
+erx, ery = ring_radius(UB)
+EM = [(0, .37), (.5, .25), (1, .17)]
+L = [bodice("dress_empire_bodice", zb=UB - .02, embroidery=False),
+     soft_skirt("dress_empire_skirt", EM, M_MAIN, folds=7, amp=.05, ztop=UB + .01, ellipse=(erx + .014, ery + .014)),
+     band("dress_empire_sash", UB + .012, erx + .018, ery + .018, .007, M_TRIM, bone="spine_02"),
+     puff("dress_empire_puffL", "l", M_MAIN), puff("dress_empire_puffR", "r", M_MAIN),
+     cape("dress_empire_cape", M_GLITTER)]
+p, n = Vector((0, -(ery + .025), UB + .012)), Vector((0, -1, .15)).normalized()
+L.append(bow("dress_empire_bow", p, n, .03, M_BOW, bone="spine_02"))
+for sx in (-1, 1):
+    L.append(rose_at("dress_empire_rose%d" % (sx + 1), p + Vector((sx * .05, .004, 0)), n, .014, M_PETAL, bone="spine_02"))
+DRESSES["empire"] = L
+
+# ---- Tüllkleid: Satin-Unterrock, drei gewellte Glitzer-Tülllagen, Rosen an der Taille ----
+TU = [(0, .5), (.3, .44), (.65, .3), (.9, .17), (1, .14)]
+L = [bodice("dress_tulle_bodice", lace=False),
+     soft_skirt("dress_tulle_under", TU, M_MAIN, folds=9, amp=.025)]
+for k, (sc, lf) in enumerate(((1.05, 0), (1.09, .1), (1.13, .2))):
+    L.append(soft_skirt("dress_tulle_layer%d" % k, [(h, r * sc) for h, r in TU], M_TULLE, folds=11, amp=.05,
+                        hem_lift=(lambda a, lf=lf: lf + .04 * abs(math.sin(5 * a))), solid=0))
+L += [SASH("dress_tulle_sash", .006),
+      puff("dress_tulle_offL", "l", M_TULLE, "off"), puff("dress_tulle_offR", "r", M_TULLE, "off")]
+for k in range(7):
+    a = -.6 + 1.2 * k / 6
+    p = Vector((math.sin(a) * (WAIST_RX + .025), -math.cos(a) * (WAIST_RY + .025), WAIST_Z + .02))
+    L.append(rose_at("dress_tulle_rose%d" % k, p, Vector((math.sin(a), -math.cos(a), .2)).normalized(), .016,
+                     M_PETAL if k % 2 else M_PETAL2, bone="spine_01"))
+DRESSES["tulle"] = L
+
+# ---- Sommerkleid: knielang, zwei Volants, Schleife vorne ----
+SU = [(0, .32), (.4, .25), (1, .14)]
+lift = knee_z - 0.06
+L = [bodice("dress_summer_bodice", embroidery=False),
+     soft_skirt("dress_summer_skirt", SU, M_MAIN, folds=10, amp=.04, lift=lift),
+     ruffle("dress_summer_ruffle1", SU, .02, M_MAIN, height=.06, lift=lift, out=.012),
+     ruffle("dress_summer_ruffle2", SU, .3, M_UNDER, height=.05, lift=lift, out=.01),
+     SASH("dress_summer_sash", .007),
+     puff("dress_summer_puffL", "l", M_MAIN), puff("dress_summer_puffR", "r", M_MAIN)]
+p, n = Vector((0, -(WAIST_RY + .03), WAIST_Z + .02)), Vector((0, -1, .1)).normalized()
+L.append(bow("dress_summer_bow", p, n, .045, M_BOW, bone="spine_01"))
+DRESSES["summer"] = L
+
+# Schuhe (Ballerinas): Kopie der Füße unterhalb des Knöchels
+ankle = bpos("foot_l").z
+copy_region(body, "shoes", lambda co, ws: bone_w(ws, "foot_l", "foot_r", "ball_l", "ball_r") > 0.4 and co.z < ankle - 0.02, lambda co: 0.004, M_SHOE)
+
+# ---------- Kronen (am Kopfknochen) ----------
 
 def gem(loc, r, mat, normal):
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=r, location=loc)
@@ -768,41 +1052,55 @@ for o in bpy.data.objects:
             bpy.ops.object.modifier_apply(modifier=m.name)
 
 # ---------- Texturen für das Handy verkleinern; Haar in Graustufen (Farbe kommt im Browser) ----------
-for img in bpy.data.images:
-    if img.size[0] == 0:
+HAIR_IMG = ("long01", "braid01", "ponytail01", "bob02")
+OUTDIR = os.path.dirname(OUT)
+def save_as(img, path, fmt, q=85):
+    img.filepath_raw = path; img.file_format = fmt
+    img.save(filepath=path, quality=q)
+    img.filepath = path; img.reload()
+extra = set(EXTRA_IMG.values())
+for img in list(bpy.data.images):
+    if img.size[0] == 0 or img in extra:
         continue
-    target = 1024 if ("skin" in img.name or "diffuse" in img.name and "female" in img.name) else 512
-    if "female" in img.name:
-        target = 2048 if img.size[0] >= 2048 else img.size[0]
+    target = 512
+    if img == SKIN_MAIN:
         target = 1536
-    elif any(h in img.name for h in ("long01", "braid01", "ponytail01", "bob02")):
+    elif any(h in img.name for h in HAIR_IMG):
         target = 1024
-    elif "eye" in img.name:
-        target = 512
     if img.size[0] > target:
         img.scale(target, target)
-    if any(h in img.name for h in ("long01", "braid01", "ponytail01", "bob02")):
-        px = list(img.pixels)
-        lum = []
-        for i in range(0, len(px), 4):
-            lum.append(0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2])
-        mx = max(lum) or 1
-        for k, i in enumerate(range(0, len(px), 4)):
-            l = min(1.0, (lum[k] / mx) ** 0.55 * 1.1)
-            px[i] = px[i + 1] = px[i + 2] = l
-        img.pixels[:] = px
-    if "female" in img.name:
-        jp = os.path.join(os.path.dirname(OUT), "skin.jpg")
-        img.filepath_raw = jp; img.file_format = 'JPEG'
-        bpy.context.scene.render.image_settings.quality = 85
-        img.save(filepath=jp, quality=85)
-        img.filepath = jp; img.reload()
+    if any(h in img.name for h in HAIR_IMG):
+        px = np.empty(img.size[0] * img.size[1] * 4, dtype=np.float32); img.pixels.foreach_get(px)
+        px = px.reshape(-1, 4)
+        lum = px[:, 0] * .299 + px[:, 1] * .587 + px[:, 2] * .114
+        l = np.minimum(1.0, (lum / (lum.max() or 1)) ** 0.55 * 1.1)
+        px[:, 0] = px[:, 1] = px[:, 2] = l
+        img.pixels.foreach_set(px.ravel())
+    if img == SKIN_MAIN:
+        save_as(img, os.path.join(OUTDIR, "skin_light.jpg"), 'JPEG')
     img.pack()
+for key, img in EXTRA_IMG.items():
+    t = 1536 if key.startswith("skin") else 512
+    if img.size[0] > t: img.scale(t, t)
+    save_as(img, os.path.join(OUTDIR, key + (".jpg" if key.startswith("skin") else ".png")), 'JPEG' if key.startswith("skin") else 'PNG')
 
+# ---------- Export: Figur in einer Datei, jedes Kleid in einer eigenen Datei ----------
 print("OBJECTS", [(o.name, len(o.data.vertices)) for o in bpy.data.objects if o.type == 'MESH'])
-bpy.ops.object.select_all(action='DESELECT')
-bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB' if OUT.endswith('.glb') else 'GLTF_SEPARATE', export_image_format='AUTO',
-                          export_skins=True, export_animations=False, export_morph=False,
-                          export_apply=False, export_yup=True, export_texcoords=True, export_normals=True)
+fmt = 'GLB' if OUT.endswith('.glb') else 'GLTF_SEPARATE'
+ext = os.path.splitext(OUT)[1]
+def export(path, objs):
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs: o.select_set(True)
+    rig.select_set(True)
+    bpy.ops.export_scene.gltf(filepath=path, export_format=fmt, export_image_format='AUTO', use_selection=True,
+                              export_skins=True, export_animations=False, export_morph=True, export_morph_normal=False,
+                              export_apply=False, export_yup=True, export_texcoords=True, export_normals=True)
+    print("EXPORT", os.path.basename(path), len(objs))
+dress_objs = set()
+for did, objs in DRESSES.items():
+    objs = [o for o in bpy.data.objects if o.type == 'MESH' and o.name.startswith("dress_" + did + "_")]
+    dress_objs.update(objs)
+    export(os.path.join(OUTDIR, "dress_" + did + ext), objs)
+export(OUT, [o for o in bpy.data.objects if o.type == 'MESH' and o not in dress_objs])
 bpy.ops.wm.save_as_mainfile(filepath=os.path.splitext(OUT)[0] + ".blend")
 print("DONE", os.path.getsize(OUT))

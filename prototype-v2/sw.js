@@ -1,11 +1,35 @@
 // Service Worker: speichert App, Three.js, Schriften und alle Modelle für die Offline-Nutzung.
-const VERSION = 'prinzessin-v3';
+const VERSION = 'prinzessin-v4';
 const CORE = [
   './app.html', './manifest.webmanifest', './icon-192.png', './icon-512.png',
-  './assets/princess.json', './assets/skin.jpg', './assets/blue_eye.png', './assets/eyebrow001.png', './assets/eyelashes01.png',
-  './assets/long01_diffuse.png', './assets/braid01_diffuse.png', './assets/ponytail01_diffuse.png', './assets/bob02_diffuse.png',
-  './assets/damask.jpg', './assets/lace.png', './assets/embroidery.png',
-  './assets/place_throne.json', './assets/place_garden.json', './assets/place_ball.json', './assets/place_night.json',
+  './assets/blue_eye.png',
+  './assets/bob02_diffuse.png',
+  './assets/braid01_diffuse.png',
+  './assets/damask.jpg',
+  './assets/dress_aline.json',
+  './assets/dress_ballgown.json',
+  './assets/dress_empire.json',
+  './assets/dress_mermaid.json',
+  './assets/dress_summer.json',
+  './assets/dress_tulle.json',
+  './assets/embroidery.png',
+  './assets/eye_blue.png',
+  './assets/eye_brown.png',
+  './assets/eye_green.png',
+  './assets/eye_grey.png',
+  './assets/eyebrow001.png',
+  './assets/eyelashes01.png',
+  './assets/lace.png',
+  './assets/long01_diffuse.png',
+  './assets/place_ball.json',
+  './assets/place_garden.json',
+  './assets/place_night.json',
+  './assets/place_throne.json',
+  './assets/ponytail01_diffuse.png',
+  './assets/princess.json',
+  './assets/skin_dark.jpg',
+  './assets/skin_light.jpg',
+  './assets/skin_medium.jpg',
 ];
 // Three.js von jsDelivr gleich mit speichern, sonst startet die App offline nicht
 const THREE_BASE = 'https://cdn.jsdelivr.net/npm/three@0.170.0/';

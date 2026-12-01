@@ -9,8 +9,9 @@ for b in j['buffers']:
     data = open(os.path.join(src, b['uri']), 'rb').read()
     b['uri'] = 'data:application/octet-stream;base64,' + base64.b64encode(data).decode()
 for im in j.get('images', []):
-    if im['uri'] == 'skin.png' and os.path.exists(os.path.join(src, 'skin.jpg')):
-        im['uri'] = 'skin.jpg'; im['mimeType'] = 'image/jpeg'
+    jpg = os.path.splitext(im['uri'])[0] + '.jpg'
+    if im['uri'].endswith('.png') and os.path.exists(os.path.join(src, jpg)):   # Haut als JPEG ausliefern
+        im['uri'] = jpg; im['mimeType'] = 'image/jpeg'
     shutil.copy(os.path.join(src, im['uri']), os.path.join(dst, im['uri']))
 json.dump(j, open(os.path.join(dst, name + '.json'), 'w'), separators=(',', ':'))
 print({f: os.path.getsize(os.path.join(dst, f)) for f in os.listdir(dst)})

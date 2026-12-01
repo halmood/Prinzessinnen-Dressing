@@ -1,6 +1,6 @@
 # Projektkontext: Prinzessinnen-Dressing
 
-Stand: 28.11.2026 (abends)
+Stand: 01.12.2026
 
 ## Ziel
 
@@ -73,9 +73,22 @@ Danach wird `prototype-v2/index.html` zusammen mit allen Dateien unter `assets/`
 - **Laden im Artifact:** Der Viewer blockiert `fetch` auf `data:`-Adressen. Darum dekodiert die Seite den eingebetteten Puffer selbst und setzt im Speicher ein GLB zusammen (`toGLB()` in `prototype-v2/index.html`). Tests laufen deshalb mit einem nachgestellten CSP-Header `connect-src 'self'`.
 - **Tests:** Playwright mit SwiftShader im emulierten Pixel 7. Das Laden dauert dort rund 30 Sekunden, auf echten Geräten deutlich weniger.
 
+## Feedback der Tochter (01.12.2026) und Umsetzung
+
+| Feedback | Umsetzung |
+|---|---|
+| Prinzessin wirkt traurig, soll wie ein echtes Mädchen mit 15 bis 16 aussehen | Alter 0.30, Grundausdruck „Lächeln“, Reiter Gesicht (6 Ausdrücke aus MPFB-Expression-Units als Morph-Targets), Augenfarbe, Hautton, Blinzeln |
+| Hände wie die „Merkel-Raute“ | Arme hängen locker; der Abstand zum Körper richtet sich nach der Rockweite auf Handhöhe |
+| Soll sich bewegen | Reiter Bewegen: Winken, Drehen, Knicks, Tanzen (prozedural über die Knochen) |
+| Kleider wirken knittrig; die frühere glatte Version war schöner | Keine Stoffsimulation mehr; glatte Röcke mit wenigen großen Falten |
+| Mehr Details, „wie eine richtige Prinzessin“ | Rüschen, Raffungen, Schleifen, Rosen, Perlen, Glitzer, Schleppe, Umhang |
+| Lieblingsfarbe Königsblau | Startfarbe Königsblau |
+
+Technik: Jedes Kleid ist eine eigene Datei (`dress_*.json`) und wird beim Auswählen geladen und per Knochennamen an das Skelett der Figur gebunden. Bauen: `build_princess.py`, dann `tools/pack_all.py`.
+
 ## Offene Punkte (Auswahl für die nächsten Schritte)
 
 1. GitHub Pages einschalten (Repository öffentlich, Pages aus `main` / Root). Die App-Dateien (`app.html`, `manifest.webmanifest`, `sw.js`, Icons) sind fertig und lokal offline getestet. Nach jeder Änderung an `index.html` `tools/make_pages.py` ausführen und bei neuen Assets `VERSION` in `sw.js` erhöhen.
-2. Ladezeit senken: `princess.json` ist 14,5 MB groß, die Grenze liegt bei 16 MB. Kleider sollten wie die Orte einzeln nachgeladen werden.
+2. Rückmeldung der Tochter zur neuen Version einholen (Gesicht, Hände, Kleider, Bewegungen).
 3. Ränder der simulierten Röcke wirken an den Seiten noch ausgefranst. Abhilfe: Saum glätten oder eine Unterteilungsstufe nur für den Saum.
 4. Test auf einem echten Android-Gerät mit Rückmeldung zu Leistung und Bedienung
