@@ -184,12 +184,12 @@ const DRESSES = [
   { id: 'tulle', name: 'Tüllkleid', legs: false }, { id: 'summer', name: 'Sommerkleid', legs: true },
 ];
 const EXPRESSIONS = [
-  { id: 'smile', name: 'Lächeln', w: { 'mouth-corner-puller': .6, 'eye-left-slit': .1, 'eye-right-slit': .1 } },
-  { id: 'happy', name: 'Fröhlich', w: { 'mouth-corner-puller': 1, 'mouth-upward-retraction': .35, 'mouth-open': .12, 'eye-left-slit': .28, 'eye-right-slit': .28, 'eyebrows-left-up': .25, 'eyebrows-right-up': .25 } },
-  { id: 'dreamy', name: 'Verträumt', w: { 'mouth-corner-puller': .4, 'eye-left-closure': .35, 'eye-right-closure': .35, 'eyebrows-left-inner-up': .35, 'eyebrows-right-inner-up': .35 } },
-  { id: 'surprised', name: 'Überrascht', w: { 'eyebrows-left-up': .8, 'eyebrows-right-up': .8, 'eye-left-opened-up': .6, 'eye-right-opened-up': .6, 'mouth-open': .35, 'mouth-pursing': .2 } },
-  { id: 'wink', name: 'Zwinkern', w: { 'mouth-corner-puller': .7, 'eye-left-closure': 1, 'eyebrows-right-up': .3, 'eye-right-slit': .15 } },
-  { id: 'calm', name: 'Ruhig', w: { 'mouth-corner-puller': .25 } },
+  { id: 'smile', name: 'Lächeln', w: { 'mouth-corner-puller': .4, 'eye-left-slit': .1, 'eye-right-slit': .1 } },
+  { id: 'happy', name: 'Fröhlich', w: { 'mouth-corner-puller': .65, 'eye-left-slit': .12, 'eye-right-slit': .12, 'eyebrows-left-up': .25, 'eyebrows-right-up': .25 } },
+  { id: 'dreamy', name: 'Verträumt', w: { 'mouth-corner-puller': .3, 'eye-left-closure': .25, 'eye-right-closure': .25, 'eyebrows-left-inner-up': .4, 'eyebrows-right-inner-up': .4 } },
+  { id: 'surprised', name: 'Überrascht', w: { 'eyebrows-left-up': .7, 'eyebrows-right-up': .7, 'eye-left-opened-up': .6, 'eye-right-opened-up': .6, 'mouth-open': .15 } },
+  { id: 'wink', name: 'Zwinkern', w: { 'mouth-corner-puller': .45, 'eye-left-closure': 1, 'eye-right-slit': .12 } },
+  { id: 'calm', name: 'Ruhig', w: { 'mouth-corner-puller': .15 } },
 ];
 const EYES = [
   { id: 'blue', name: 'Blau', c: '#5a8fcf' }, { id: 'green', name: 'Grün', c: '#5f9a62' },
@@ -208,7 +208,7 @@ const FABRICS = [
 ];
 const HAIRSTYLES = [
   { id: 'long', name: 'Lange Haare' }, { id: 'braid', name: 'Zopf' },
-  { id: 'ponytail', name: 'Pferdeschwanz' }, { id: 'bob', name: 'Bob' },
+  { id: 'bob', name: 'Bob' },
 ];
 const CROWNS = [
   { id: 'crown', name: 'Krone' }, { id: 'tiara', name: 'Diadem' },
@@ -717,11 +717,12 @@ function rot(bone, x, y, z, w = 1) {   // zusätzliche Drehung auf die aktuelle 
 }
 function setMorphs() {
   // weich zur Ziel-Mimik überblenden, Blinzeln obendrauf
-  const names = new Set([...Object.keys(exprNow), ...Object.keys(exprTarget), 'eye-left-closure', 'eye-right-closure']);
+  const tgt = window.__exprTest || exprTarget;   // __exprTest: nur für Tests
+  const names = new Set([...Object.keys(exprNow), ...Object.keys(tgt), 'eye-left-closure', 'eye-right-closure']);
   let blink = 0;
   if (blinkT >= 0) blink = blinkT < .09 ? blinkT / .09 : Math.max(0, 1 - (blinkT - .09) / .12);
   for (const n of names) {
-    exprNow[n] = (exprNow[n] || 0) + ((exprTarget[n] || 0) - (exprNow[n] || 0)) * .12;
+    exprNow[n] = (exprNow[n] || 0) + ((tgt[n] || 0) - (exprNow[n] || 0)) * (window.__exprTest ? 1 : .12);
     let v = exprNow[n];
     if (n === 'eye-left-closure' || n === 'eye-right-closure') v = Math.max(v, blink);
     for (const m of [parts.body, parts.eyelashes, parts.eyebrows]) {

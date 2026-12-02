@@ -139,7 +139,7 @@ def paint_makeup(skin):
     for _ in range(4):
         mask = (mask + np.roll(mask, 1, 0) + np.roll(mask, -1, 0) + np.roll(mask, 1, 1) + np.roll(mask, -1, 1)) / 5
     rose = np.array([.78, .32, .38], dtype=np.float32)
-    k = (mask * .4)[..., None]
+    k = (mask * .3)[..., None]
     px[..., :3] = px[..., :3] * (1 - k) + (px[..., :3] * rose * 1.25) * k
     # Wangen: Punkt unter dem äußeren Augenwinkel, weich verlaufend
     eyes = bpy.data.objects.get("eyes")
@@ -155,7 +155,7 @@ def paint_makeup(skin):
         cx, cy = uv.x * W, uv.y * Hh
         r = W * .013
         yy, xx = np.mgrid[0:Hh, 0:W]
-        g = np.exp(-(((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * r * r))).astype(np.float32)[..., None] * .16
+        g = np.exp(-(((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * r * r))).astype(np.float32)[..., None] * .1
         px[..., :3] = px[..., :3] * (1 - g) + np.array([.95, .55, .58], dtype=np.float32) * g
     skin.pixels.foreach_set(px.ravel()); skin.update()
 SKIN_MAIN = [i for i in bpy.data.images if "female" in i.name][0]
@@ -176,9 +176,32 @@ bco = [body.matrix_world @ v.co for v in body.data.vertices]
 kd = KDTree(len(bco))
 for i, c in enumerate(bco): kd.insert(c, i)
 kd.balance()
+import bmesh as _bm
+def islands(me):
+    # zusammenhängende Teile (einzelne Wimpern- und Brauenstreifen)
+    bm = _bm.new(); bm.from_mesh(me); bm.verts.ensure_lookup_table()
+    seen, out = set(), []
+    for v in bm.verts:
+        if v.index in seen: continue
+        stack, comp = [v], []
+        seen.add(v.index)
+        while stack:
+            x = stack.pop(); comp.append(x.index)
+            for e in x.link_edges:
+                o = e.other_vert(x)
+                if o.index not in seen: seen.add(o.index); stack.append(o)
+        out.append(comp)
+    bm.free(); return out
 for pname in ("eyelashes", "eyebrows"):
     po = bpy.data.objects[pname]
-    idx = [kd.find(po.matrix_world @ v.co)[1] for v in po.data.vertices]
+    # Jeder Streifen bewegt sich als Ganzes mit dem Hautpunkt an seiner Wurzel (verhindert abstehende Striche)
+    idx = [0] * len(po.data.vertices)
+    for comp in islands(po.data):
+        pts = [po.matrix_world @ po.data.vertices[i].co for i in comp]
+        # Wurzel = Punkt mit dem kleinsten Abstand zur Haut
+        root = min(pts, key=lambda p: kd.find(p)[2])
+        k = kd.find(root)[1]
+        for i in comp: idx[i] = k
     base = np.array([v.co[:] for v in po.data.vertices], dtype=np.float32).ravel()
     if not po.data.shape_keys: po.shape_key_add(name="Basis", from_mix=False)
     for name, d in EXPR_DELTAS.items():
@@ -1073,7 +1096,11 @@ for img in list(bpy.data.images):
         px = np.empty(img.size[0] * img.size[1] * 4, dtype=np.float32); img.pixels.foreach_get(px)
         px = px.reshape(-1, 4)
         lum = px[:, 0] * .299 + px[:, 1] * .587 + px[:, 2] * .114
-        l = np.minimum(1.0, (lum / (lum.max() or 1)) ** 0.55 * 1.1)
+        # Helligkeit an den sichtbaren (deckenden) Haarpixeln ausrichten: Mittelwert hell, Strähnen bleiben erkennbar
+        vis = lum[px[:, 3] > .5]
+        lo, hi = np.percentile(vis, 5), np.percentile(vis, 95)
+        l = np.clip((lum - lo) / max(1e-4, hi - lo), 0, 1)
+        l = .55 + .45 * l
         px[:, 0] = px[:, 1] = px[:, 2] = l
         img.pixels.foreach_set(px.ravel())
     if img == SKIN_MAIN:
