@@ -611,6 +611,7 @@ function applyHair() {
   }
   for (const [n, o] of Object.entries(hairDeco)) o.visible = n.startsWith(map[state.hair] + '_');
   if (M.brows) M.brows.color.set(new THREE.Color(hc).multiplyScalar(1.7));
+  if (princessRoot) fitCrowns();
 }
 function applyFace() {
   const sk = SKINS.find(x => x.id === state.skin) || SKINS[0];
@@ -637,7 +638,52 @@ M.petal = mat('#ffc4d2', { roughness: .5, sheen: 1, sheenColor: new THREE.Color(
 M.petal2 = mat('#fffaf0', { roughness: .5, sheen: 1, sheenColor: new THREE.Color('#ffffff'), side: THREE.DoubleSide });
 M.leaf = mat('#5f9a52', { roughness: .6, side: THREE.DoubleSide });
 const ACC_MAT = { acc_gold: 'gold', acc_gem: 'gem', acc_pearl: 'pearl', acc_petal: 'petal', acc_petal2: 'petal2', acc_leaf: 'leaf' };
+/* Kronen sind für die langen Haare gebaut. Beim Dutt liegt das Haar flacher am Kopf: Krone tiefer setzen und
+   hinten senken. Werte in Blender abgestimmt: [Absenkung in m, Neigung um die Querachse in rad]. */
+const CROWN_FIT = { bun: { crown: [.010, -.20], tiara: [.006, -.12], flowers: [.008, -.16] } };
+const _T = new THREE.Matrix4(), _W = new THREE.Matrix4(), _M = new THREE.Matrix4(), _n3 = new THREE.Matrix3(), _cv = new THREE.Vector3();
+function fitCrowns() {
+  for (const [n, grp] of Object.entries(ACC)) {
+    if (!n.startsWith('crown_')) continue;
+    const meshes = []; grp.traverse(m => { if (m.isSkinnedMesh) meshes.push(m); });
+    if (!meshes.length) continue;
+    // Einmalig: Ausgangsdaten als Gleitkommazahlen sichern und die Mitte der Krone (Welt, Ruhepose) bestimmen
+    if (!grp.userData.fit) {
+      const box = new THREE.Box3();
+      for (const m of meshes) {
+        const g = m.geometry, P = g.attributes.position, N = g.attributes.normal;
+        const bi = g.attributes.skinIndex.getX(0);   // Kronen hängen starr an einem Knochen (Kopf)
+        m.updateMatrixWorld(true); m.skeleton.bones[bi].updateMatrixWorld(true);
+        const W = m.matrixWorld.clone().multiply(m.bindMatrixInverse).multiply(m.skeleton.bones[bi].matrixWorld)
+          .multiply(m.skeleton.boneInverses[bi]).multiply(m.bindMatrix);
+        const pos = new Float32Array(P.count * 3), nor = N ? new Float32Array(N.count * 3) : null;
+        for (let i = 0; i < P.count; i++) {
+          pos[i * 3] = P.getX(i); pos[i * 3 + 1] = P.getY(i); pos[i * 3 + 2] = P.getZ(i);
+          if (nor) { nor[i * 3] = N.getX(i); nor[i * 3 + 1] = N.getY(i); nor[i * 3 + 2] = N.getZ(i); }
+          box.expandByPoint(_cv.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]).applyMatrix4(W));
+        }
+        m.userData.fit = { pos, nor, W };
+      }
+      const sc = new THREE.Vector3(); princessRoot.getWorldScale(sc);
+      grp.userData.fit = { c: box.getCenter(new THREE.Vector3()), s: sc.y };
+    }
+    const [dz, phi] = (CROWN_FIT[state.hair] || {})[n.slice(6)] || [0, 0];
+    if (grp.userData.applied === dz + ':' + phi) continue;
+    grp.userData.applied = dz + ':' + phi;
+    const { c, s } = grp.userData.fit;
+    _T.makeTranslation(c.x, c.y - dz * s, c.z).multiply(new THREE.Matrix4().makeRotationX(phi))
+      .multiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z));
+    for (const m of meshes) {
+      const f = m.userData.fit, g = m.geometry;
+      _M.copy(f.W).invert().multiply(_T).multiply(f.W);   // Weltverschiebung in Koordinaten der Modelldatei
+      const P = new THREE.BufferAttribute(f.pos.slice(), 3); P.applyMatrix4(_M); g.setAttribute('position', P);
+      if (f.nor) { const N = new THREE.BufferAttribute(f.nor.slice(), 3); N.applyNormalMatrix(_n3.getNormalMatrix(_M)); g.setAttribute('normal', N); }
+      g.computeBoundingSphere();
+    }
+  }
+}
 function buildCrown() {
+  if (princessRoot) fitCrowns();
   const gemC = COLORS.find(x => x.id === state.color).main;
   M.gem.color.set(gemC); M.gem.emissive = new THREE.Color(gemC).multiplyScalar(.1);
   for (const [n, o] of Object.entries(ACC)) if (n.startsWith('crown_')) o.visible = n === 'crown_' + state.crown;

@@ -121,8 +121,21 @@ class Head:
 
 # Haaransatz: Höhe über dem Boden je Azimut in Grad (0 = Stirnmitte, 180 = Nacken). Werte relativ zur Brauenhöhe.
 HAIRLINE = [(0, .032), (20, .031), (35, .026), (48, .017), (58, .005), (64, -.009), (70, -.026), (74, -.03),
-            (78, -.014), (84, -.003), (100, -.001), (114, -.001), (122, -.009), (134, -.03), (150, -.055),
-            (166, -.069), (180, -.073)]   # Ohr: etwa 75° bis 90°, Schläfen-Ansatz direkt davor
+            (78, -.014), (84, -.003), (89, -.005), (95, -.016), (102, -.036), (110, -.054), (120, -.064), (135, -.069),
+            (160, -.072), (180, -.074)]
+# Ohr: etwa 75° bis 90°, Schläfen-Ansatz direkt davor. Hinter dem Ohr und im Nacken bis dorthin, wo die
+# Hauttextur die dunklere Kopfhaut zeigt (gemessen: hinten etwa 7 cm, hinter dem Ohr etwa 5 cm unter den Brauen).
+
+
+def snap(bvh, p, dist):
+    """Punkt in festem Abstand auf die Haut legen (nach außen und nach innen)."""
+    q, n, _, d = bvh.find_nearest(p)
+    if q is None:
+        return p
+    out = (p - q).normalized() if d > 1e-6 else n
+    if out.dot(n) < 0:
+        out = n
+    return q + out * dist
 
 
 def nearest_push(bvh, p, dist):
@@ -143,7 +156,7 @@ def curl(bm, uv, head, start, down, length, turns=3.4, R=.0062, r=.0031, seg=12,
     centers = []
     for k in range(steps + 1):
         t = k / steps
-        base = nearest_push(head.bvh, start + down * (length * t), R + r + .003)
+        base = snap(head.bvh, start + down * (length * t), R + r + .0008)
         a = 2 * math.pi * turns * t
         rr = R * (.55 + .45 * t)                     # Locke wird nach unten etwas weiter
         centers.append(base + (side * math.cos(a) + fwd * math.sin(a)) * rr)
@@ -169,13 +182,15 @@ def curl(bm, uv, head, start, down, length, turns=3.4, R=.0062, r=.0031, seg=12,
     return faces
 
 
-def pearl_ring(c0, ax, t1, t2, radius, h, n, pr, name, rig):
-    """Perlenkranz um den Dutt: eigenes Netz mit dem Perlenmaterial der Schmuckstücke."""
+def pearl_ring(c0, ax, t1, t2, surf, th, n, pr, name, rig):
+    """Perlenkranz um den Dutt: eigenes Netz mit dem Perlenmaterial der Schmuckstücke.
+    surf(a, th) gibt (Radius, Höhe) der Dutt-Oberfläche; die Perlen liegen darauf auf."""
     from mathutils import Matrix
     bm = bmesh.new()
     for k in range(n):
         a = 2 * math.pi * k / n
-        p = c0 + ax * h + (t1 * math.cos(a) + t2 * math.sin(a)) * radius
+        rad, h = surf(a, th)
+        p = c0 + ax * h + (t1 * math.cos(a) + t2 * math.sin(a)) * (rad + pr * .75)
         bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=6, radius=pr, matrix=Matrix.Translation(p))
     me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
     me.materials.append(bpy.data.materials.get("acc_pearl") or bpy.data.materials.new("acc_pearl"))
@@ -205,19 +220,42 @@ def build_bun(body, rig, brow_z, center, name="hair_bun", bun_el=.62, n_u=128, n
         azd = math.degrees(min(az, 2 * math.pi - az))
         dh = head.dir_at_height(az, brow_z + interp(HAIRLINE, azd))
         row = []
+        arc, last = 0.0, None
         for j in range(n_v + 1):
             t = j / n_v
             tt = t * .97          # nicht ganz bis zur Mitte, dort sitzt der Dutt
             p, n = head.hit(slerp(dh, dB, tt))
             if p is None:
                 p, n = head.hit(dh)
-            # Volumen: am Ansatz dicht an der Haut, darüber etwas Fülle; oben vorne ein Hauch mehr
+            if last is not None:
+                arc += (p - last).length
+            last = p
+            # Volumen nach Abstand vom Ansatz (in Metern): dicht an der Haut, nach 4 cm volle Fülle.
+            # Oben vorne ein Hauch mehr. Im Nacken bleibt die Kappe so anliegend.
             front = max(0.0, math.cos(az)) ** 2
-            side = abs(math.sin(az))
-            off = .0025 + .0105 * smoothstep(0, .35, t) + .004 * front * math.sin(math.pi * min(1, t * 1.3)) \
-                + .003 * side * smoothstep(.05, .4, t)
-            row.append((p + n * off, (i / n_u * U_REP, t)))
+            up = smoothstep(.0, .045, arc)
+            off = .0022 + .0085 * up + .004 * front * up * (1 - smoothstep(.6, 1, t))
+            row.append([p, n, off, (i / n_u * U_REP, t)])
         rows.append(row)
+    # Glätten: die Kappe soll nicht den Kanten des groben Körpernetzes folgen (sonst wellige Strähnen)
+    for _ in range(6):
+        new = [[r[0].copy() for r in row] for row in rows]
+        for i in range(n_u + 1):
+            for j in range(1, n_v):
+                a, b = rows[(i - 1) % n_u][j][0], rows[(i + 1) % n_u][j][0]
+                c, d = rows[i][j - 1][0], rows[i][j + 1][0]
+                new[i][j] = rows[i][j][0] * .5 + (a + b + c + d) * .125
+        for i in range(n_u + 1):
+            for j in range(n_v + 1):
+                rows[i][j][0] = new[i % n_u][j] if i == n_u else new[i][j]
+    for row in rows:
+        for r in row:
+            q, nn, _, _ = head.bvh.find_nearest(r[0])
+            out = (r[0] - q).normalized() if (r[0] - q).length > 1e-6 else nn
+            if out.dot(r[1]) < 0:
+                out = r[1]
+            r[0] = q + out * r[2]
+    rows = [[(r[0], r[3]) for r in row] for row in rows]
     # Ring geschlossen: die letzte Spalte teilt sich die Punkte mit der ersten, nur die Texturkoordinate läuft weiter
     vs = [[bm.verts.new(p) for p, _ in row] for row in rows[:n_u]]
     cap = []
@@ -236,6 +274,11 @@ def build_bun(body, rig, brow_z, center, name="hair_bun", bun_el=.62, n_u=128, n
     c0 = pB + ax * (.016)
     N_GROOVE = 4.5              # Windungen von unten nach oben
     na, nt = 96, 40
+
+    def surf(a, th):
+        ph = N_GROOVE * th / math.pi + a / (2 * math.pi)
+        groove = .5 - .5 * math.cos(2 * math.pi * ph)
+        return R * math.sin(th) ** .8 * (1 - .11 * groove), H * math.cos(th) * (1 - .05 * groove)
     grid = []
     for ia in range(na + 1):
         a = 2 * math.pi * ia / na
@@ -243,9 +286,7 @@ def build_bun(body, rig, brow_z, center, name="hair_bun", bun_el=.62, n_u=128, n
         for it in range(nt + 1):
             th = math.pi * it / nt        # 0 = oben, pi = unten (im Kopf)
             ph = N_GROOVE * th / math.pi + a / (2 * math.pi)
-            groove = .5 - .5 * math.cos(2 * math.pi * ph)
-            r = R * math.sin(th) ** .8 * (1 - .11 * groove)
-            h = H * math.cos(th) * (1 - .05 * groove)
+            r, h = surf(a, th)
             p = c0 + ax * h + (t1 * math.cos(a) + t2 * math.sin(a)) * r
             col.append((p, (ph * 2.2, .25 + .75 * a / (2 * math.pi))))
         grid.append(col)
@@ -261,10 +302,10 @@ def build_bun(body, rig, brow_z, center, name="hair_bun", bun_el=.62, n_u=128, n
     # ---------- Zwei Locken an den Schläfen ----------
     curl_faces = []
     for sgn in (1, -1):
-        d = head.dir_at_height(math.radians(63), brow_z - .006)
+        d = head.dir_at_height(math.radians(63), brow_z + .006)
         d.x *= sgn
         p, n = head.hit(d)
-        curl_faces += curl(bm, uv, head, p + n * .004, Vector((.1 * sgn, -.22, -1)).normalized(), .075)
+        curl_faces += curl(bm, uv, head, p + n * .004, Vector((.04 * sgn, -.12, -1)).normalized(), .085)
 
     # Flächen nach außen drehen: Kappe weg von der Kopfmitte, Dutt weg von seiner Mitte
     bm.normal_update()
@@ -289,5 +330,5 @@ def build_bun(body, rig, brow_z, center, name="hair_bun", bun_el=.62, n_u=128, n
     am = ob.modifiers.new("Armature", 'ARMATURE'); am.object = rig
     # Perlenkranz am Fuß des Dutts (eigenes Objekt <name>_pearls, die Seite blendet es mit der Frisur ein)
     th = .47 * math.pi
-    pearl_ring(c0, ax, t1, t2, R * math.sin(th) ** .8 + .0025, H * math.cos(th), 26, .0031, name + "_pearls", rig)
+    pearl_ring(c0, ax, t1, t2, surf, th, 26, .0031, name + "_pearls", rig)
     return ob
