@@ -209,7 +209,7 @@ const FABRICS = [
 ];
 const HAIRSTYLES = [
   { id: 'long', name: 'Lange Haare' }, { id: 'braid', name: 'Zopf' },
-  { id: 'bob', name: 'Bob' },
+  { id: 'bun', name: 'Dutt' },
 ];
 const CROWNS = [
   { id: 'crown', name: 'Krone' }, { id: 'tiara', name: 'Diadem' },
@@ -413,14 +413,18 @@ async function loadPrincess() {
   barEl.style.width = '95%';
   return new Promise((ok, fail) => loader.parse(glb, 'assets/', ok, fail));
 }
-const dressGroups = {}, dressLoads = {}, dressFetches = {};
+const dressGroups = {}, dressLoads = {}, dressFetches = {}, hairDeco = {};
 let princessRoot = null, handHeight = 0;
 fetchDress(state.dress);   // Startkleid gleichzeitig mit der Figur abrufen
 loadPrincess().then(async gltf => {
   const root = gltf.scene; princessRoot = root;
   root.traverse(o => {
     if (/^(crown|jewel)_[a-z]+$/.test(o.name)) ACC[o.name] = o;
-    if (o.isMesh && o.material && ACC_MAT[o.material.name]) { o.material = M[ACC_MAT[o.material.name]]; o.castShadow = true; o.frustumCulled = false; return; }
+    if (o.isMesh && o.material && ACC_MAT[o.material.name]) {
+      o.material = M[ACC_MAT[o.material.name]]; o.castShadow = true; o.frustumCulled = false;
+      if (o.name.startsWith('hair_')) hairDeco[o.name] = o;   // Schmuck einer Frisur, z. B. Perlen am Dutt
+      return;
+    }
     if (o.isBone) { bones[o.name] = o; restQ[o.name] = o.quaternion.clone(); }
     if (!o.isMesh) return;
     o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
@@ -589,13 +593,14 @@ function applyDress() {
   M.shoe.color.set(goldTrim ? '#e6bc55' : col.main); M.shoe.metalness = goldTrim ? .8 : 0;
 }
 function applyHair() {
-  const map = { long: 'hair_long01', braid: 'hair_braid01', ponytail: 'hair_ponytail01', bob: 'hair_bob02' };
+  const map = { long: 'hair_long01', braid: 'hair_braid01', ponytail: 'hair_ponytail01', bun: 'hair_bun' };
   const hc = HAIRCOLORS.find(x => x.id === state.hairColor).c;
   for (const [n, o] of Object.entries(parts)) if (n.startsWith('hair_')) {
     o.visible = n === map[state.hair];
     o.material.color.set(hc);
     o.material.sheenColor = new THREE.Color(hc).lerp(new THREE.Color('#ffffff'), .45);
   }
+  for (const [n, o] of Object.entries(hairDeco)) o.visible = n.startsWith(map[state.hair] + '_');
   if (M.brows) M.brows.color.set(new THREE.Color(hc).multiplyScalar(1.7));
 }
 function applyFace() {
@@ -873,7 +878,6 @@ const ICON = {
   braid: SV('<circle cx="24" cy="18" r="10" fill="currentColor"/><circle cx="24" cy="20" r="8" fill="#f3c7aa"/><path d="M15.5 17c2-6 15-6 17 0-5-2-12-2-17 0z" fill="currentColor"/><g fill="currentColor"><ellipse cx="35" cy="28" rx="3.4" ry="4"/><ellipse cx="36" cy="35" rx="3" ry="3.6"/><ellipse cx="36.5" cy="41.5" rx="2.6" ry="3"/></g>'),
   bun: SV('<circle cx="24" cy="9" r="6" fill="currentColor"/><circle cx="24" cy="24" r="10" fill="currentColor"/><circle cx="24" cy="26" r="8" fill="#f3c7aa"/><path d="M15.5 23c2-6 15-6 17 0-5-2-12-2-17 0z" fill="currentColor"/>'),
   ponytail: SV('<path d="M30 12c8 2 10 12 6 30-4-8-6-16-6-22z" fill="currentColor"/><circle cx="24" cy="20" r="10" fill="currentColor"/><circle cx="24" cy="22" r="8" fill="#f3c7aa"/><path d="M15.5 19c2-6 15-6 17 0-5-2-12-2-17 0z" fill="currentColor"/>'),
-  bob: SV('<path d="M24 10c-9 0-12 7-12 13v9h24v-9c0-6-3-13-12-13z" fill="currentColor"/><circle cx="24" cy="24" r="8" fill="#f3c7aa"/><path d="M15.5 21c2-6 15-6 17 0-5-2-12-2-17 0z" fill="currentColor"/>'),
   crown: SV('<path d="M9 34l-2-18 9 8 8-12 8 12 9-8-2 18z" fill="#e6bc55"/><rect x="9" y="34" width="30" height="5" rx="1.5" fill="#c99a33"/><circle cx="24" cy="29" r="2.6" fill="#f4a6c1"/>'),
   tiara: SV('<path d="M6 36c6-10 30-10 36 0" fill="none" stroke="#e6bc55" stroke-width="3"/><path d="M24 14l4 13h-8z" fill="#e6bc55"/><path d="M15 22l2.5 8h-5zM33 22l2.5 8h-5z" fill="#e6bc55"/><circle cx="24" cy="24" r="3" fill="#f4a6c1"/>'),
   flowers: SV('<g><circle cx="10" cy="26" r="5" fill="#ffd1dc"/><circle cx="19" cy="20" r="5" fill="#fff"/><circle cx="29" cy="20" r="5" fill="#f6a5c0"/><circle cx="38" cy="26" r="5" fill="#fff1b8"/></g><path d="M6 32c10-6 26-6 36 0" stroke="#5f9a52" stroke-width="3" fill="none"/>'),

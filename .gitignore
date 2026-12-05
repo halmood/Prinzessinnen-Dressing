@@ -3,3 +3,4 @@
 *.gltf1
 build/
 node_modules/
+__pycache__/

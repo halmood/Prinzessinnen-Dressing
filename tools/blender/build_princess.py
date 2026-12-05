@@ -1,7 +1,7 @@
 """Baut die Prinzessin headless mit MPFB2 und exportiert ein GLB.
 
 Aufruf:  python build_princess.py <ausgabe.glb>
-Enthält: Körper (Haut, Augen, Wimpern, Brauen), 4 Frisuren, 4 Kleider, Schuhe.
+Enthält: Körper (Haut, Augen, Wimpern, Brauen), 3 MakeHuman-Frisuren und den eigenen Dutt, 4 Kleider, Schuhe.
 Alles hängt am selben game_engine-Skelett; der Browser blendet Varianten ein und aus.
 """
 import bpy, bmesh, addon_utils, sys, math, os, time
@@ -42,7 +42,7 @@ s["load_clothes"] = False
 body = HumanService.deserialize_from_dict(info, s)
 rig = [o for o in bpy.data.objects if o.type == 'ARMATURE'][0]
 
-HAIRS = ["long01", "braid01", "ponytail01", "bob02"]
+HAIRS = ["long01", "braid01", "ponytail01"]   # Bob ersetzt durch den eigenen Dutt (hairstyles.py)
 for h in HAIRS:
     p = AssetService.find_asset_absolute_path(f"{h}/{h}.mhclo", asset_subdir="hair")
     HumanService.add_mhclo_asset(p, body, asset_type="Clothes", subdiv_levels=0, material_type="MAKESKIN")
@@ -1074,8 +1074,15 @@ for o in bpy.data.objects:
         if m.type in ('SOLIDIFY',):
             bpy.ops.object.modifier_apply(modifier=m.name)
 
+# ---------- Eigene Frisuren (tools/blender/hairstyles.py) ----------
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hairstyles
+brow_z = max((o.matrix_world @ v.co).z for o in bpy.data.objects if o.name == "eyebrows" for v in o.data.vertices)
+head_c = (bpos("head") + bpos("head", tail=True)) / 2 + Vector((0, .008, .003))
+hairstyles.build_bun(body, rig, brow_z, head_c)
+
 # ---------- Texturen für das Handy verkleinern; Haar in Graustufen (Farbe kommt im Browser) ----------
-HAIR_IMG = ("long01", "braid01", "ponytail01", "bob02")
+HAIR_IMG = ("long01", "braid01", "ponytail01")
 OUTDIR = os.path.dirname(OUT)
 def save_as(img, path, fmt, q=85):
     img.filepath_raw = path; img.file_format = fmt

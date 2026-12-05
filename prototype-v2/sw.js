@@ -1,9 +1,8 @@
 // Service Worker: speichert App, Three.js, Schriften und alle Modelle für die Offline-Nutzung.
-const VERSION = 'prinzessin-v6';
+const VERSION = 'prinzessin-v7';
 const CORE = [
   './app.html', './manifest.webmanifest', './icon-192.png', './icon-512.png',
   './assets/blue_eye.png',
-  './assets/bob02_diffuse.png',
   './assets/braid01_diffuse.png',
   './assets/damask.jpg',
   './assets/dress_aline.json',
@@ -19,6 +18,7 @@ const CORE = [
   './assets/eye_grey.png',
   './assets/eyebrow001.png',
   './assets/eyelashes01.png',
+  './assets/hair_bun_strands.png',
   './assets/lace.png',
   './assets/long01_diffuse.png',
   './assets/place_ball.json',

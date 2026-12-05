@@ -13,7 +13,7 @@ Stand: 02.12.2026. Diese Datei fasst den Arbeitsstand für eine neue Claude-Code
 
 - **Figur:** MakeHuman-Figur mit dem Aussehen eines etwa 15-jährigen Mädchens. Sie lächelt, blinzelt und hat 6 Ausdrücke (Lächeln, Fröhlich, Verträumt, Überrascht, Zwinkern, Ruhig) als Morph-Targets aus den MPFB-Expression-Units.
 - **Gesicht:** Augenfarbe (Blau, Grün, Braun, Grau) und Hautton (Hell, Mittel, Dunkel) wählbar
-- **Frisuren:** Lange Haare (`long01`), Zopf (`braid01`) und Bob (`bob02`), jeweils in 8 Haarfarben
+- **Frisuren:** Lange Haare (`long01`), Zopf (`braid01`) und ein eigener Dutt (`tools/blender/hairstyles.py`) mit Schläfenlocken und Perlenkranz, jeweils in 8 Haarfarben. Der Bob ist entfallen.
 - **Kleider:** Ballkleid, A-Linie, Meerjungfrau, Empire, Tüllkleid und Sommerkleid. Die Röcke sind glatt und weich fallend. Dazu kommen Rüschen, Raffungen, Schleifen, Rosen, Perlen, Glitzer, Schleppe und Umhang.
 - **Stoffe und Farben:** Satin, Brokat oder Samt in 8 Farben, Startfarbe ist Königsblau.
 - **Kopfschmuck und Ketten:** Krone, Diadem und Blumenkranz; Perlenkette und Herzkette. Alles ist in Blender gebaut und hängt am Skelett.
@@ -58,6 +58,7 @@ python3 tools/make_pages.py
 - **CSP:** Der Viewer blockiert `fetch` auf `data:`-Adressen. Die Seite dekodiert den Puffer deshalb selbst und baut im Speicher ein GLB (`toGLB()`), danach `loader.parse`. Tests immer mit CSP-Header `connect-src 'self'` laufen lassen.
 - **Laden (05.12.2026):** Alle Modelle zusammen sind von 26,5 MB auf 3,7 MB geschrumpft. Das Startkleid wird gleichzeitig mit der Figur geholt, der Ladebildschirm verschwindet erst, wenn es sitzt. Danach lädt die Seite still alle übrigen Kleider, Orte, Augen- und Hauttexturen vor. Beim Kleiderwechsel bleibt das alte Kleid sichtbar, bis das neue fertig ist. Haut und Augen werden erst getauscht, wenn das Bild geladen ist.
 - **gltfpack-Eigenheiten:** gltfpack hängt jedes Netz an einen neuen, namenlosen Knoten. `pack_gltf.py` gibt dem Netz deshalb seinen Namen zurück, der Elternknoten heißt `<name>_grp`. Texturkoordinaten bleiben Gleitkommazahlen (`-vtf`). Sonst bräuchten ausgetauschte Haut- und Augentexturen die Texturverschiebung von gltfpack, und die Augen wären leer.
+- **Dutt (hairstyles.py):** Haarkappe per Raycast vom Haaransatz (Tabelle `HAIRLINE`, Höhe relativ zu den Brauen je Azimut, Ohr bei etwa 75° bis 90°) zum Dutt. Textur-v läuft entlang der Strähne, darum muss der Auslauf am Ansatz in der Textur sehr kurz sein (v < 0,02). Perlen am Dutt sind ein eigenes Objekt `hair_bun_pearls`, die Seite blendet alle `hair_<frisur>_*`-Schmuckteile mit der Frisur ein. Vorschau ohne Browser: Blender-Datei `build/princess.blend` öffnen, `build_bun` aufrufen und mit Cycles rendern (etwa 5 Sekunden für 4 Ansichten).
 - **Kleider:** Sie werden nachgeladen und per Knochennamen neu an das Skelett der Figur gebunden (`loadDress()`).
 - **Gesichtsausdrücke:** Starke Mundwinkel-Werte und `mouth-open` wirken albern, weil Zähne fehlen. Die Werte in `EXPRESSIONS` klein halten.
 - **Wimpern und Brauen:** Jeder Streifen folgt starr dem Hautpunkt an seiner Wurzel, sonst entstehen beim Zwinkern abstehende Striche.
@@ -70,7 +71,7 @@ python3 tools/make_pages.py
 ## Offene Punkte
 
 1. Rückmeldung von Nutzer und Tochter zu den sanfteren Ausdrücken und zur Version 5 einholen.
-2. Echte Prinzessinnen-Frisuren (Hochsteckfrisur, Flechtkrone, lange Locken) als eigene Haarmodelle in Blender bauen. Die MakeHuman-Auswahl ist knapp.
+2. Weitere eigene Frisuren nach dem Muster des Dutts: Flechtkrone und lange Locken. Rückmeldung der Tochter zum Dutt abwarten (Locken an den Schläfen, Perlen, Haaransatz).
 3. Rötliche Augenlider der MakeHuman-Hauttextur abmildern; Hautton „Mittel“ ist kaum dunkler als „Hell“.
 4. Die Rüschen am Ballkleid wirken noch etwas steif.
 5. Prüfen, ob GitHub Pages aktiv ist und die installierte App offline startet: https://halmood.github.io/prinzessinnen-dressing/
