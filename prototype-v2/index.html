@@ -159,6 +159,7 @@ import * as THREE from 'three';
 document.documentElement.lang = 'de';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 /* ---------- Katalog (später: manifest.json pro Asset) ---------- */
@@ -363,16 +364,26 @@ M.bow = mat('#ffffff', { side: THREE.DoubleSide, roughness: .35, sheen: 1, sheen
 function texFile(file) {   // Texturen mit glTF-Ausrichtung (ohne Spiegelung)
   const t = texLoader.load('assets/' + file); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; return t;
 }
+/* Haut- und Augentexturen: erst einsetzen, wenn das Bild fertig geladen und auf die Grafikkarte gebracht ist.
+   Sonst bleiben z. B. beim Wechsel der Augenfarbe kurz leere Augenhöhlen. */
 const texCache = {};
-const getTex = f => texCache[f] || (texCache[f] = texFile(f));
+function getTex(f) {
+  return texCache[f] || (texCache[f] = new Promise((ok, fail) => {
+    const t = texLoader.load('assets/' + f, () => { renderer.initTexture(t); ok(t); }, undefined, fail);
+    t.flipY = false; t.colorSpace = THREE.SRGBColorSpace;
+  }));
+}
 
 const loader = new GLTFLoader();
+loader.setMeshoptDecoder(MeshoptDecoder);   // Modelle sind mit gltfpack komprimiert (EXT_meshopt_compression)
 const loadEl = document.getElementById('loading'), barEl = document.getElementById('bar');
 /* Artifacts erlauben keine data:-Abrufe. Darum wird der eingebettete Puffer hier selbst
    dekodiert und mit dem JSON zu einem GLB im Speicher zusammengesetzt. */
 function toGLB(json) {
   const b64 = json.buffers[0].uri.split(',')[1];
-  const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  let bin;
+  if (Uint8Array.fromBase64) bin = Uint8Array.fromBase64(b64);
+  else { const s = atob(b64), n = s.length; bin = new Uint8Array(n); for (let i = 0; i < n; i++) bin[i] = s.charCodeAt(i); }
   delete json.buffers[0].uri;
   let js = new TextEncoder().encode(JSON.stringify(json));
   const pad = (n) => (4 - n % 4) % 4;
@@ -402,8 +413,10 @@ async function loadPrincess() {
   barEl.style.width = '95%';
   return new Promise((ok, fail) => loader.parse(glb, 'assets/', ok, fail));
 }
+const dressGroups = {}, dressLoads = {}, dressFetches = {};
 let princessRoot = null, handHeight = 0;
-loadPrincess().then(gltf => {
+fetchDress(state.dress);   // Startkleid gleichzeitig mit der Figur abrufen
+loadPrincess().then(async gltf => {
   const root = gltf.scene; princessRoot = root;
   root.traverse(o => {
     if (/^(crown|jewel)_[a-z]+$/.test(o.name)) ACC[o.name] = o;
@@ -439,9 +452,11 @@ loadPrincess().then(gltf => {
   headBone = bones.head; chestBone = bones.spine_03;
   for (const b of Object.values(bones)) baseQ[b.name] = b.quaternion.clone();
   handHeight = (() => { poseArms(0); const y = bones.hand_l.getWorldPosition(new THREE.Vector3()).y; return y; })();
+  frame(false);
+  try { await loadDress(state.dress); } catch (e) { console.error(e); }
   applyAll();
   loadEl.hidden = true;
-  frame(false);
+  preloadRest();
 }).catch(err => {
   loadEl.querySelector('p').textContent = 'Die Figur konnte nicht geladen werden. Bitte Seite neu laden.';
   console.error(err);
@@ -455,12 +470,16 @@ function dressMaterial(o) {
 }
 
 /* ---------- Kleider: eigene Dateien, werden beim ersten Auswählen geladen und an das Skelett der Figur gebunden ---------- */
-const dressGroups = {}, dressLoads = {};
+function fetchDress(id) {
+  return dressFetches[id] || (dressFetches[id] = fetch(`assets/dress_${id}.json`).then(res => {
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
+  }));
+}
 function loadDress(id) {
   if (!dressLoads[id]) dressLoads[id] = (async () => {
-    const res = await fetch(`assets/dress_${id}.json`);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const gltf = await new Promise(async (ok, fail) => loader.parse(toGLB(await res.json()), 'assets/', ok, fail));
+    const json = await fetchDress(id);
+    const gltf = await new Promise((ok, fail) => loader.parse(toGLB(json), 'assets/', ok, fail));
     const g = gltf.scene;
     g.traverse(o => {
       if (!o.isMesh) return;
@@ -472,9 +491,15 @@ function loadDress(id) {
       }
     });
     g.traverse(o => { if (o.isBone || (o.children.length && o.children.every(c => c.isBone))) o.visible = true; });
+    g.visible = false;
     princessRoot.add(g);
     g.updateMatrixWorld(true);
     g.userData.skirtR = skirtRadius(g);
+    // Shader schon jetzt übersetzen, damit das Kleid beim Anzeigen nicht ruckelt
+    g.visible = true;
+    const compiled = renderer.compileAsync(g, camera, scene);
+    g.visible = false;
+    await compiled.catch(() => {});
     dressGroups[id] = g;
     return g;
   })();
@@ -533,12 +558,17 @@ function applyDress() {
   const col = COLORS.find(x => x.id === state.color);
   const d = DRESSES.find(x => x.id === state.dress);
   const want = state.dress;
-  for (const [id, g] of Object.entries(dressGroups)) g.visible = id === want;
-  if (princessRoot) loadDress(want).then(g => {
-    if (state.dress !== want) return;
-    for (const [id, gg] of Object.entries(dressGroups)) gg.visible = id === want;
-    poseArms(g.userData.skirtR);
-  }).catch(err => { console.error(err); toast('Kleid konnte nicht geladen werden'); });
+  // Das bisherige Kleid bleibt sichtbar, bis das neue fertig geladen ist
+  if (princessRoot) {
+    let slow = setTimeout(() => toast('Das Kleid wird geholt …'), 250);
+    loadDress(want).then(g => {
+      clearTimeout(slow);
+      if (state.dress !== want) return;
+      for (const [id, gg] of Object.entries(dressGroups)) gg.visible = id === want;
+      if (parts.shoes) parts.shoes.visible = d.legs;
+      poseArms(g.userData.skirtR);
+    }).catch(err => { clearTimeout(slow); console.error(err); toast('Kleid konnte nicht geladen werden'); });
+  }
   M.main.color.set(col.main);
   M.main.sheenColor = new THREE.Color(col.main).lerp(new THREE.Color('#ffffff'), .5);
   M.main.metalness = col.metal || 0;
@@ -557,7 +587,6 @@ function applyDress() {
   const goldTrim = /^#[de]/.test(col.trim);
   M.trim.color.set(col.trim); M.trim.metalness = goldTrim ? 1 : 0; M.trim.roughness = goldTrim ? .28 : .45;
   M.shoe.color.set(goldTrim ? '#e6bc55' : col.main); M.shoe.metalness = goldTrim ? .8 : 0;
-  if (parts.shoes) parts.shoes.visible = d.legs;
 }
 function applyHair() {
   const map = { long: 'hair_long01', braid: 'hair_braid01', ponytail: 'hair_ponytail01', bob: 'hair_bob02' };
@@ -571,8 +600,15 @@ function applyHair() {
 }
 function applyFace() {
   const sk = SKINS.find(x => x.id === state.skin) || SKINS[0];
-  if (parts.body) { parts.body.material.map = getTex('skin_' + sk.id + '.jpg'); parts.body.material.color.set(sk.tint); parts.body.material.needsUpdate = true; }
-  if (parts.eyes) { parts.eyes.material.map = getTex('eye_' + state.eyes + '.png'); parts.eyes.material.needsUpdate = true; }
+  const eyes = state.eyes;
+  if (parts.body) getTex('skin_' + sk.id + '.jpg').then(t => {
+    if (state.skin !== sk.id) return;
+    parts.body.material.map = t; parts.body.material.color.set(sk.tint);
+  }).catch(console.error);
+  if (parts.eyes) getTex('eye_' + eyes + '.png').then(t => {
+    if (state.eyes !== eyes) return;
+    parts.eyes.material.map = t;
+  }).catch(console.error);
   const e = EXPRESSIONS.find(x => x.id === state.expr) || EXPRESSIONS[0];
   exprTarget = e.w;
 }
@@ -621,6 +657,14 @@ async function loadPlaceModel(id) {
     return gltf.scene;
   })();
   return placeCache[id];
+}
+/* Nach dem Start alles Übrige still im Hintergrund vorladen: Haut, Augen, Kleider, Orte */
+async function preloadRest() {
+  for (const e of EYES) getTex('eye_' + e.id + '.png').catch(() => {});
+  for (const k of SKINS) getTex('skin_' + k.id + '.jpg').catch(() => {});
+  const order = DRESSES.map(d => d.id).filter(id => id !== state.dress);
+  for (const id of order) { try { await loadDress(id); } catch (e) {} }
+  for (const p of PLACES) { try { await loadPlaceModel(p.id); } catch (e) {} }
 }
 let placeToken = 0;
 function buildPlace() {

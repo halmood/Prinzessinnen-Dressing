@@ -1,5 +1,5 @@
 // Service Worker: speichert App, Three.js, Schriften und alle Modelle für die Offline-Nutzung.
-const VERSION = 'prinzessin-v5';
+const VERSION = 'prinzessin-v6';
 const CORE = [
   './app.html', './manifest.webmanifest', './icon-192.png', './icon-512.png',
   './assets/blue_eye.png',
@@ -34,7 +34,7 @@ const CORE = [
 // Three.js von jsDelivr gleich mit speichern, sonst startet die App offline nicht
 const THREE_BASE = 'https://cdn.jsdelivr.net/npm/three@0.170.0/';
 const LIBS = ['build/three.module.js', 'examples/jsm/controls/OrbitControls.js', 'examples/jsm/loaders/GLTFLoader.js',
-  'examples/jsm/environments/RoomEnvironment.js', 'examples/jsm/utils/BufferGeometryUtils.js'].map(f => THREE_BASE + f);
+  'examples/jsm/environments/RoomEnvironment.js', 'examples/jsm/libs/meshopt_decoder.module.js', 'examples/jsm/utils/BufferGeometryUtils.js'].map(f => THREE_BASE + f);
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll([...CORE, ...LIBS])).then(() => self.skipWaiting()));
 });

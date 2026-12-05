@@ -48,12 +48,16 @@ python3 tools/textures/make_textures.py prototype-v2/assets
 python3 tools/make_pages.py
 ```
 
+`pack_gltf.py` (auch über `pack_all.py`) komprimiert jedes Modell vorher mit gltfpack 1.3 (Meshopt, Quantisierung). gltfpack kommt aus `GLTFPACK=<pfad>`, aus dem `PATH` oder per `npx --yes gltfpack@1.3`. Die Seite entpackt die Modelle mit dem `MeshoptDecoder` von Three.js.
+
 `build_princess.py` schreibt `princess.gltf` (Figur, Haare, Kronen, Schmuck) und je Kleid eine Datei `dress_<id>.gltf`, außerdem `skin_*.jpg` und `eye_*.png`. Nach Änderungen an Assets die Konstante `VERSION` in `prototype-v2/sw.js` erhöhen und die Dateiliste `CORE` prüfen.
 
 ## Wichtige Fallstricke
 
 - **Dateitypen:** Artifacts liefern kein `.glb`/`.gltf`/`.bin` aus. Modelle liegen deshalb als `.json` mit eingebettetem Base64-Puffer vor. Grenze: 16 MB pro Datei.
 - **CSP:** Der Viewer blockiert `fetch` auf `data:`-Adressen. Die Seite dekodiert den Puffer deshalb selbst und baut im Speicher ein GLB (`toGLB()`), danach `loader.parse`. Tests immer mit CSP-Header `connect-src 'self'` laufen lassen.
+- **Laden (05.12.2026):** Alle Modelle zusammen sind von 26,5 MB auf 3,7 MB geschrumpft. Das Startkleid wird gleichzeitig mit der Figur geholt, der Ladebildschirm verschwindet erst, wenn es sitzt. Danach lädt die Seite still alle übrigen Kleider, Orte, Augen- und Hauttexturen vor. Beim Kleiderwechsel bleibt das alte Kleid sichtbar, bis das neue fertig ist. Haut und Augen werden erst getauscht, wenn das Bild geladen ist.
+- **gltfpack-Eigenheiten:** gltfpack hängt jedes Netz an einen neuen, namenlosen Knoten. `pack_gltf.py` gibt dem Netz deshalb seinen Namen zurück, der Elternknoten heißt `<name>_grp`. Texturkoordinaten bleiben Gleitkommazahlen (`-vtf`). Sonst bräuchten ausgetauschte Haut- und Augentexturen die Texturverschiebung von gltfpack, und die Augen wären leer.
 - **Kleider:** Sie werden nachgeladen und per Knochennamen neu an das Skelett der Figur gebunden (`loadDress()`).
 - **Gesichtsausdrücke:** Starke Mundwinkel-Werte und `mouth-open` wirken albern, weil Zähne fehlen. Die Werte in `EXPRESSIONS` klein halten.
 - **Wimpern und Brauen:** Jeder Streifen folgt starr dem Hautpunkt an seiner Wurzel, sonst entstehen beim Zwinkern abstehende Striche.
