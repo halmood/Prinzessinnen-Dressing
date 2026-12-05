@@ -242,8 +242,16 @@ while z < sp3.z:
     if best is None or rx < best[1]:
         best = (z, rx, ry)
     z += 0.005
-WAIST_Z, WAIST_RX, WAIST_RY = best
-print("WAIST", best)
+WAIST_Z = best[0]
+def ring_ellipse(z, tol=0.008):
+    """Querschnitt des Rumpfs: halbe Breite, Mitte von vorne nach hinten, halbe Tiefe.
+    Die Taille liegt nicht mittig auf y = 0 (Bauch vorne weiter vorn als der Rücken hinten),
+    darum müssen Rockbund, Gürtel und Schmuck um die echte Mitte gelegt werden."""
+    pts = [v for v in verts if abs(v.z - z) < tol and abs(v.x) < 0.2]
+    lo, hi = min(p.y for p in pts), max(p.y for p in pts)
+    return max(abs(p.x) for p in pts), (lo + hi) / 2, (hi - lo) / 2
+WAIST_RX, WAIST_CY, WAIST_RY = ring_ellipse(WAIST_Z)
+print("WAIST", WAIST_Z, WAIST_RX, WAIST_CY, WAIST_RY)
 
 def new_mat(name, color, rough=0.5, metal=0.0):
     m = bpy.data.materials.new(name)
@@ -376,7 +384,7 @@ def bodice(name, top_offset=0.075, sweet=0.03, zb=None, lace=True, embroidery=Tr
     for p in me.polygons: p.use_smooth = True
     ob = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(ob)
     me.materials.append(M_MAIN)
-    spine_weights(ob)
+    skin_weights(ob)
     sm = ob.modifiers.new("solid", 'SOLIDIFY'); sm.thickness = 0.002; sm.offset = 1
     ob.parent = rig; am = ob.modifiers.new("Armature", 'ARMATURE'); am.object = rig
     co = [v.co.copy() for v in me.vertices]
@@ -408,7 +416,7 @@ def bodice(name, top_offset=0.075, sweet=0.03, zb=None, lace=True, embroidery=Tr
                     loop[uvl].uv = (uu / (2 * K), vv / (L - 1))
         extras.append(mesh_from_bm(bm, name + "_embroidery", M_EMB))
     for e in extras:
-        spine_weights(e)
+        skin_weights(e)
         e.parent = rig; am = e.modifiers.new("Armature", 'ARMATURE'); am.object = rig
     return ob
 
@@ -419,21 +427,35 @@ def mesh_from_bm(bm, name, mat):
     me.materials.append(mat)
     return ob
 
-def spine_weights(ob):
-    """Gewichte zwischen spine_01, spine_02 und spine_03 nach Höhe."""
-    gs = {n: ob.vertex_groups.new(name=n) for n in ("spine_01", "spine_02", "spine_03")}
-    hs = [("spine_01", sp1.z), ("spine_02", sp2.z), ("spine_03", sp3.z)]
+from mathutils.kdtree import KDTree
+_SKIN_KD = KDTree(len(verts))
+for _i, _co in enumerate(verts): _SKIN_KD.insert(_co, _i)
+_SKIN_KD.balance()
+_BONE_NAMES = {b.name for b in rig.data.bones}
+_SKIN_W = [{body.vertex_groups[g.group].name: g.weight for g in v.groups
+            if g.group < len(body.vertex_groups) and body.vertex_groups[g.group].name in _BONE_NAMES}
+           for v in body.data.vertices]
+_NO_COPY = ("lowerarm", "hand", "thumb", "index", "middle", "ring", "pinky")
+def skin_weights(ob):
+    """Gewichte von der Haut darunter übernehmen (6 nächste Hautpunkte, nach Abstand gewichtet, höchstens 4 Knochen).
+    So bewegt sich das Mieder bei Knicks, Tanzen und Winken genau wie der Körper und steht nicht ab."""
+    groups = {}
+    mw = ob.matrix_world
     for v in ob.data.vertices:
-        z = v.co.z
-        if z <= hs[0][1]: gs["spine_01"].add([v.index], 1.0, 'REPLACE'); continue
-        if z >= hs[2][1]: gs["spine_03"].add([v.index], 1.0, 'REPLACE'); continue
-        for (n0, z0), (n1, z1) in zip(hs, hs[1:]):
-            if z0 <= z <= z1:
-                u = (z - z0) / (z1 - z0)
-                gs[n0].add([v.index], 1 - u, 'REPLACE'); gs[n1].add([v.index], u, 'REPLACE')
+        acc = {}
+        for co, i, d in _SKIN_KD.find_n(mw @ v.co, 6):
+            w = 1.0 / (d + .002)
+            for n, x in _SKIN_W[i].items():
+                if not n.startswith(_NO_COPY):
+                    acc[n] = acc.get(n, 0.0) + w * x
+        top = sorted(acc.items(), key=lambda kv: -kv[1])[:4]
+        tot = sum(x for _, x in top) or 1.0
+        for n, x in top:
+            if n not in groups: groups[n] = ob.vertex_groups.new(name=n)
+            groups[n].add([v.index], x / tot, 'REPLACE')
 
 def skirt(name, profile, folds, amp, mat, gap=0.0, scale=1.0, lift=0.0, low_only=False, ztop=None,
-          n_ang=128, n_h=40, solid=True, rigged=True, ellipse=None):
+          n_ang=128, n_h=40, solid=True, rigged=True, ellipse=None, center=None):
     """Rock als Rotationsfläche; profile = [(Anteil der Höhe 0..1 von unten, Radius)]."""
     ztop = ztop if ztop is not None else WAIST_Z + 0.025
     zbot = 0.01 + lift
@@ -469,7 +491,8 @@ def skirt(name, profile, folds, amp, mat, gap=0.0, scale=1.0, lift=0.0, low_only
             rx = (ex * (1 - blend) + r * blend) * f
             ry = (ey * (1 - blend) + r * blend) * f
             # a=0 zeigt nach vorne (-Y in Blender, MakeHuman blickt nach -Y)
-            row.append(bm.verts.new((math.sin(a) * rx, -math.cos(a) * ry, z)))
+            cyy = (WAIST_CY if center is None else center) * (1 - blend)
+            row.append(bm.verts.new((math.sin(a) * rx, cyy - math.cos(a) * ry, z)))
         rows.append(row)
     for j in range(n_h):
         rng = range(n_ang) if gap == 0 else range(n_ang)
@@ -563,8 +586,9 @@ def remove(*obs):
     for o in obs:
         bpy.data.objects.remove(o, do_unlink=True)
 
-def band(name, z, rx, ry, thick, mat, bone="spine_01"):
-    bpy.ops.mesh.primitive_torus_add(major_radius=1, minor_radius=thick, major_segments=64, minor_segments=8, location=(0, 0, z))
+def band(name, z, rx, ry, thick, mat, bone="spine_01", cy=None):
+    cy = WAIST_CY if cy is None else cy
+    bpy.ops.mesh.primitive_torus_add(major_radius=1, minor_radius=thick, major_segments=64, minor_segments=8, location=(0, cy, z))
     ob = bpy.context.active_object; ob.name = name
     ob.scale = (rx, ry, 1); bpy.ops.object.transform_apply(scale=True)
     ob.data.materials.append(mat)
@@ -635,7 +659,7 @@ def prof_r(profile, hfrac):
     return profile[-1][1] if hfrac > profile[-1][0] else profile[0][1]
 
 def soft_skirt(name, profile, mat, folds=9, amp=.035, gap=0.0, lift=0.0, ztop=None, ellipse=None,
-               hem_lift=None, train=0.0, n_ang=160, n_h=56, solid=.003, bone="pelvis"):
+               hem_lift=None, train=0.0, n_ang=160, n_h=56, solid=.003, bone="pelvis", center=None):
     """Glatter, weich fallender Rock: wenige große Falten, die erst nach unten hin entstehen.
     hem_lift(a) hebt den Saum an einzelnen Stellen an (Raffungen), train verlängert hinten (Schleppe)."""
     ztop = ztop if ztop is not None else WAIST_Z + 0.025
@@ -667,7 +691,8 @@ def soft_skirt(name, profile, mat, folds=9, amp=.035, gap=0.0, lift=0.0, ztop=No
             zz = z
             if train and t > .85:   # Schleppe liegt am Boden auf
                 zz = max(0.006, z - train * back * (t - .85) * .3)
-            row.append(bm.verts.new((math.sin(a) * rx, -math.cos(a) * ry, zz)))
+            cyy = (WAIST_CY if center is None else center) * (1 - blend)
+            row.append(bm.verts.new((math.sin(a) * rx, cyy - math.cos(a) * ry, zz)))
         rows.append(row)
     for j in range(n_h):
         for i in range(n_ang):
@@ -766,7 +791,8 @@ def skirt_point(profile, a, hfrac, off=.01, lift=0.0, ztop=None, fold=(9, .035))
     t = 1 - hfrac
     r = prof_r(profile, hfrac) * (1 + fold[1] * t ** 1.6 * .8 * math.sin(fold[0] * a)) + off
     n = Vector((math.sin(a), -math.cos(a), .25)).normalized()
-    return Vector((math.sin(a) * r, -math.cos(a) * r, z)), n
+    cyy = WAIST_CY * (1 - min(1, t * 5))      # wie soft_skirt: oben um die Taillenmitte
+    return Vector((math.sin(a) * r, cyy - math.cos(a) * r, z)), n
 
 def cape(name, mat):
     """Umhang: von den Schultern nach hinten bis zum Boden, weich gewellt."""
@@ -805,7 +831,7 @@ def cape(name, mat):
 def waist_pearls(name, z=None, rx=None, ry=None, bone="spine_01"):
     z = z if z is not None else WAIST_Z + .02
     rx = rx or WAIST_RX + .02; ry = ry or WAIST_RY + .02
-    pts = [Vector((math.sin(a) * rx, -math.cos(a) * ry, z - .004)) for a in [2 * math.pi * k / 90 for k in range(90)]]
+    pts = [Vector((math.sin(a) * rx, WAIST_CY - math.cos(a) * ry, z - .004)) for a in [2 * math.pi * k / 90 for k in range(90)]]
     return pearl_strand(name, pts, r=.0042, step=.0095, bone=bone)
 
 SASH = lambda n, t=.008: band(n, WAIST_Z + 0.02, WAIST_RX + .016, WAIST_RY + .016, t, M_TRIM)
@@ -831,7 +857,7 @@ for k in range(6):
     L.append(rose_at("dress_ballgown_rose%d" % k, p2, n2, .022, M_PETAL))
 L.append(SASH("dress_ballgown_sash"))
 L.append(waist_pearls("dress_ballgown_pearls"))
-p, n = Vector((0, -(WAIST_RY + .03), WAIST_Z + .02)), Vector((0, -1, .1)).normalized()
+p, n = Vector((0, WAIST_CY - (WAIST_RY + .03), WAIST_Z + .02)), Vector((0, -1, .1)).normalized()
 L.append(bow("dress_ballgown_frontbow", p, n, .035, M_BOW, bone="spine_01"))
 L += [puff("dress_ballgown_puffL", "l", M_MAIN), puff("dress_ballgown_puffR", "r", M_MAIN)]
 DRESSES["ballgown"] = L
@@ -847,7 +873,7 @@ for k in range(14):
     a = 2 * math.pi * k / 14 + .2
     p, n = skirt_point(AL, a, .17 + .05 * math.sin(a * 3), off=.012, fold=(8, .04))
     L.append(rose_at("dress_aline_rose%d" % k, p, n, .018, M_PETAL if k % 2 else M_PETAL2))
-p, n = Vector((0, WAIST_RY + .03, WAIST_Z + .02)), Vector((0, 1, .1)).normalized()
+p, n = Vector((0, WAIST_CY + WAIST_RY + .03, WAIST_Z + .02)), Vector((0, 1, .1)).normalized()
 L.append(bow("dress_aline_backbow", p, n, .07, M_BOW, bone="spine_01"))
 DRESSES["aline"] = L
 
@@ -866,14 +892,14 @@ DRESSES["mermaid"] = L
 
 # ---- Empire: Taille unter der Brust, fließender Chiffon, Umhang, Schleife mit Blüten ----
 UB = ua_l.z - 0.15
-erx, ery = ring_radius(UB)
+erx, ecy, ery = ring_ellipse(UB)
 EM = [(0, .37), (.5, .25), (1, .17)]
 L = [bodice("dress_empire_bodice", zb=UB - .02, embroidery=False),
-     soft_skirt("dress_empire_skirt", EM, M_MAIN, folds=7, amp=.05, ztop=UB + .01, ellipse=(erx + .014, ery + .014)),
-     band("dress_empire_sash", UB + .012, erx + .018, ery + .018, .007, M_TRIM, bone="spine_02"),
+     soft_skirt("dress_empire_skirt", EM, M_MAIN, folds=7, amp=.05, ztop=UB + .01, ellipse=(erx + .014, ery + .014), center=ecy),
+     band("dress_empire_sash", UB + .012, erx + .018, ery + .018, .007, M_TRIM, bone="spine_02", cy=ecy),
      puff("dress_empire_puffL", "l", M_MAIN), puff("dress_empire_puffR", "r", M_MAIN),
      cape("dress_empire_cape", M_GLITTER)]
-p, n = Vector((0, -(ery + .025), UB + .012)), Vector((0, -1, .15)).normalized()
+p, n = Vector((0, ecy - (ery + .025), UB + .012)), Vector((0, -1, .15)).normalized()
 L.append(bow("dress_empire_bow", p, n, .03, M_BOW, bone="spine_02"))
 for sx in (-1, 1):
     L.append(rose_at("dress_empire_rose%d" % (sx + 1), p + Vector((sx * .05, .004, 0)), n, .014, M_PETAL, bone="spine_02"))
@@ -890,7 +916,7 @@ L += [SASH("dress_tulle_sash", .006),
       puff("dress_tulle_offL", "l", M_TULLE, "off"), puff("dress_tulle_offR", "r", M_TULLE, "off")]
 for k in range(7):
     a = -.6 + 1.2 * k / 6
-    p = Vector((math.sin(a) * (WAIST_RX + .025), -math.cos(a) * (WAIST_RY + .025), WAIST_Z + .02))
+    p = Vector((math.sin(a) * (WAIST_RX + .025), WAIST_CY - math.cos(a) * (WAIST_RY + .025), WAIST_Z + .02))
     L.append(rose_at("dress_tulle_rose%d" % k, p, Vector((math.sin(a), -math.cos(a), .2)).normalized(), .016,
                      M_PETAL if k % 2 else M_PETAL2, bone="spine_01"))
 DRESSES["tulle"] = L
@@ -904,7 +930,7 @@ L = [bodice("dress_summer_bodice", embroidery=False),
      ruffle("dress_summer_ruffle2", SU, .3, M_UNDER, height=.05, lift=lift, out=.01),
      SASH("dress_summer_sash", .007),
      puff("dress_summer_puffL", "l", M_MAIN), puff("dress_summer_puffR", "r", M_MAIN)]
-p, n = Vector((0, -(WAIST_RY + .03), WAIST_Z + .02)), Vector((0, -1, .1)).normalized()
+p, n = Vector((0, WAIST_CY - (WAIST_RY + .03), WAIST_Z + .02)), Vector((0, -1, .1)).normalized()
 L.append(bow("dress_summer_bow", p, n, .045, M_BOW, bone="spine_01"))
 DRESSES["summer"] = L
 
